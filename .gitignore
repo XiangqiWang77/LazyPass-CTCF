@@ -5,6 +5,7 @@ __pycache__/
 assets/
 paper/cache/
 figures/paper/
+figures/readout/
 paper/tables/
 predictions.tsv
 first.tsv

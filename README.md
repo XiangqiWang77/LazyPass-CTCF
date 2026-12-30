@@ -1,85 +1,56 @@
-# LazyPass-CTCF
+# LazyPass for CTCF ChIP-seq
 
-Code and aggregate results for **LazyPass predicts when a nearby CTCF motif attenuates allelic imbalance**.
+A frozen genome language model encodes the reference DNA once. LazyPass fits a linear output for each directed base substitution by weighted ridge regression. The score predicts the natural log of the alternate-to-reference read ratio. Negative scores favor the reference.
 
-A variant changes the CTCF alignments that cross it. Nearby matches still contribute to the predicted signal on both alleles. LazyPass reports which allele is favored, the expected size of the imbalance and the strongest neighboring match relative to the affinity needed to halve that contrast.
+[Final layer](lazypass/readout.py) · [Trained weights](results_summary/readout/coefficients.json) · [Aggregate results](results_summary/readout/) · [Reproduction guide](scripts/readout/README.md)
 
-## Check the main results
+## Verify the results on a CPU
 
-From a Python 3.11 environment with NumPy and SciPy, run the following commands on a CPU.
+Run from the repository root with Python 3.11 and NumPy. The verification and format check work offline. They use the included coefficients and aggregate statistics.
 
 ```bash
-git clone https://github.com/XiangqiWang77/LazyPass-CTCF.git
-cd LazyPass-CTCF
-python -m pip install numpy scipy
-python -m scripts.ctcf.verify
+python -m pip install numpy
+python -m scripts.readout.verify
+python -m scripts.readout.score --synthetic --out predictions.tsv
 ```
 
-The [offline check](scripts/ctcf/verify.py) runs the fitted model on two **synthetic** examples, verifies the half-contrast calculation and compares the bounded ranking with exhaustive scoring. It then reconstructs these measurements from the [read-count frequency table](results_summary/ctcf/count_frequencies.csv).
+The verifier reconstructs weighted correlations and mean squared errors from [six sums per group](results_summary/readout/moments.csv). It checks validation penalties, ranking counts, model comparisons, timing ratios, a separate linear solve and both DNA strands. The format check creates 1,530 rows using generated features. The [scoring guide](scripts/readout/README.md#score-a-sequence) covers real reference DNA with a local Caduceus-PS checkpoint or feature file.
 
-| Held-out variants with a strong focal effect | SNVs | Favored-allele reads | Two distinct reads with different alleles |
+## What changes when the last layer knows the alternate base?
+
+The common test set has 4,420 variants on chromosomes 10, 20, 21 and 22. All three designs allow a separate intercept per substitution. The entries are weighted correlations with measured log ratios. Each fit selects its penalty on chromosomes 8 and 9.
+
+| Frozen encoder | One shared slope | Slope by reference base | Slope by substitution |
 |---|---:|---:|---:|
-| EN-TEx, below threshold | 228 | 67.2% | 38.4% |
-| EN-TEx, at or above | 42 | 53.2% | 44.9% |
-| AlleleDB, below threshold | 686 | 75.6% | 27.5% |
-| AlleleDB, at or above | 131 | 56.9% | 43.7% |
+| Caduceus-PS | 0.049 | 0.086 | **0.154** |
+| Caduceus-PH | 0.067 | 0.100 | **0.156** |
+| HyenaDNA | 0.070 | 0.089 | **0.128** |
+| NT-v2 | 0.089 | 0.107 | **0.173** |
+| DNABERT-2 | 0.040 | 0.059 | **0.077** |
+| Evo 2 | 0.054 | 0.055 | **0.064** |
 
-Each site receives equal weight. The two-read calculation ignores which allele the model favors. For $k$ alternate reads among $n$ total reads, the fraction of unordered read pairs carrying different alleles is $2k(n-k)/(n(n-1))$.
+The [full comparison](results_summary/readout/encoders.csv) includes standard errors and paired encoding. For dense scans we use the strand symmetry of Caduceus-PS. Six fitted readouts expand into 12 directed substitutions. On the full 10,038-variant EN-TEx test set the resulting weighted correlation is **0.175**. With [five random initializations of the same frozen architecture](results_summary/readout/pretraining.csv), the average correlation rises from 0.118 for a shared slope to 0.178 for separate slopes. Direct transfer of the pretrained LazyPass model to 29,261 AlleleDB variants gives **0.028**. See [accuracy](results_summary/readout/accuracy.csv) and [paired contrasts](results_summary/readout/comparisons.csv).
 
-In [matched pairs](results_summary/ctcf/matched_shares.csv), the site with a sufficient flanking match had a smaller share of reads on the favored allele in **14 of 20** EN-TEx pairs and **76 of 110** AlleleDB pairs. The check reconstructs those totals and the mean differences of −16.3 and −14.4 percentage points.
+## Which observations recur?
 
-The check also verifies the score bound and reconstructs changes to the first 1% of the rankings using [grouped score counts](results_summary/ctcf/membership_grid.csv). For example, 24 of 195 AlleleDB selections changed. The 24 incoming variants contributed 21 directional hits and the 24 outgoing variants contributed 13. The full list contained 173 hits compared with 165 using focal scores alone.
+Strong reference skew means a smoothed log ratio at or below −2. An alternate run is the stretch of identical bases that includes the substituted base. The [context analysis](results_summary/readout/runs.csv) compares runs of at least six bases with shorter runs.
 
-[Neighbor profiles](results_summary/ctcf/motif_tracks.csv) summarize the model signal at 130 held-out variants with one sufficient, separate CTCF match. In motif orientation, 129 shared matches carried G at position 10. The model's largest mean response to alternative bases occurred at this position, 54.9% of the focal contrast.
+| CTCF evaluation | Long runs | Short runs |
+|---|---:|---:|
+| EN-TEx test | 25 / 163 | 127 / 9,875 |
+| Additional EN-TEx windows disjoint from fitting | 76 / 416 | 220 / 23,725 |
+| AlleleDB | 26 / 378 | 904 / 28,883 |
 
-Across 335 comparable EN-TEx tissue pairs, median Spearman correlation of the measured log ratio was 0.813 at strong focal sites and 0.194 at weaker sites. Among 220 strong focal variants, two distinct tissues both showed a directional effect of at least 0.4 log units with probability 46.0% below the halving threshold and 23.5% at or above it. The [tissue calculations](scripts/ctcf/recurrence.py) give each variant equal weight. The offline check reconstructs these probabilities from [grouped tissue-pair counts](results_summary/ctcf/tissue_pair_counts.csv). For sites covered in $m$ tissues, divide the number of qualifying pairs by $m(m-1)/2$. Sum across coverage groups and divide by the total number of sites.
+The 101 lowest-scoring EN-TEx variants included **29** with strong reference skew. The [five frozen controls](results_summary/readout/initialization_lists.csv) found 24 to 26 in lists of the same size. Their shared hits with the pretrained readout ranged from 24 to 25. See [paired differences and standard errors](results_summary/readout/initialization_contrasts.csv).
 
-## Score two sequences
+At a fixed budget of 200 EN-TEx variants, the union of the top one percent from LazyPass and a CTCF motif ranking contained 48 strongly skewed observations. The first 200 LazyPass scores contained 33 and the first 200 motif scores contained 27. [Equal-size comparisons](results_summary/readout/budget.csv) also report additional windows and AlleleDB.
 
-```bash
-python -m lazypass.ctcf examples/ctcf.tsv predictions.tsv --explain
-python -m lazypass.ctcf examples/ctcf.tsv first.tsv --top-k 1 --explain
-```
-
-Use new output filenames on each run. Both rows in [the example](examples/ctcf.tsv) specify the same G to A change. The focal log odds are −2.139 in both. Adding a second CTCF match 62 bases away changes the predicted G read share from 89.4% to 56.0%.
-
-The input is a tab-separated file with a header and columns `id`, `sequence`, `pos` and `alt`. Give the reference sequence in ACGT, the zero-based variant index within it and one different alternate base. The full fitted model needs 109 bases on each side. A 219-base window with the variant at index 109 is sufficient. For shorter contexts, the ordinary scan uses complete motif placements only. Top-k mode requires full context.
-
-* Positive `log_odds` favors the alternate. `alt_fraction` gives its predicted fraction among reads supporting either allele.
-* `focal_log_odds` uses only the overlapping placements. `attenuation` is the fraction of the absolute focal log ratio lost when shared matches are included.
-* With `--explain`, `flank_over_half` compares total shared affinity to the amount needed to halve the contrast. If `strongest_over_half` is at least 1, the largest single flanking placement suffices. Its signed midpoint offset and orientation refer to the supplied strand. Ratios are blank for negligible focal contrasts.
-* `--top-k` returns the K highest absolute scores in descending order. Input order resolves ties. A bound on the focal score skips unnecessary flank scans.
-
-For a dense map, `CTCF.load().scan(sequence)` in [lazypass.ctcf](lazypass/ctcf.py) returns an array with one row per position and four columns in ACGT order. The reference entries are zero.
-
-For a particular variant, `score, focal, mass, flank = model.scan(sequence, parts=True)` exposes the terms in Eqs. (3) and (4), where `model = CTCF.load()`. Use the reference and alternate entries from `mass[pos]` as `ref` and `alt`. The call `model.half_affinity(ref, alt)` gives the shared affinity that halves the focal contrast. For a target `tau` between zero and the absolute focal score, `model.cutoff_affinity(ref, alt, tau)` gives the threshold in Eq. (7).
-
-## Find a result
-
-| Article | Analysis or code | Inputs and estimates |
-|---|---|---|
-| Equations 1–9 | [Scoring](lazypass/ctcf.py), [exact ranking](lazypass/ranking.py), [cutoff tests](tests/test_ctcf_threshold.py) | [Fitted motif](results_summary/ctcf/learned_matrix.csv), [parameters](results_summary/ctcf/model.json) |
-| Figure 1 | [Observed counts](scripts/ctcf/read_pairs.py) | [Joint frequencies](results_summary/ctcf/count_frequencies.csv) |
-| Figure 2 | [Training](scripts/ctcf/refit.py) | [Fixed motifs](results_summary/ctcf/validation.csv), [penalties](results_summary/ctcf/matrix_validation.csv) |
-| Figure 3 | [Model profiles and substitutions](scripts/ctcf/atlas.py) | [Tracks](results_summary/ctcf/motif_tracks.csv), [logo counts](results_summary/ctcf/flank_bases.csv), [base changes](results_summary/ctcf/flank_substitutions.csv) |
-| Figure 4 | [Matched variants](scripts/ctcf/matching.py), [allele balance](scripts/ctcf/read_pairs.py) | [Separation](results_summary/ctcf/placement_fractions.csv), [pairs](results_summary/ctcf/matched_shares.csv), [two reads](results_summary/ctcf/read_pairs.csv) |
-| Table 1 | [Prediction accuracy](scripts/ctcf/metrics.py) | [Scores](results_summary/ctcf/scores.csv), [paired contrasts](results_summary/ctcf/contrasts.csv) |
-| Figure 5 and Table 2 | [Shortlist changes](scripts/ctcf/placement.py) | [Score profiles](results_summary/ctcf/cutoff_profile.csv), [precision and recall](results_summary/ctcf/curve.csv), [cutoffs](results_summary/ctcf/placement_cutoff.csv), [rankings](results_summary/ctcf/top.csv) |
-| Figure 6 | [Rank correlations](scripts/ctcf/atlas.py), [recurrence](scripts/ctcf/recurrence.py), [donor controls](scripts/ctcf/tissue_controls.py) | [Pairs](results_summary/ctcf/tissue_similarity.csv), [recurrence](results_summary/ctcf/tissue_recurrence.csv), [flags](results_summary/ctcf/tissue_rank.csv), [controls](results_summary/ctcf/tissue_controls.csv) |
-| Figure 7 | [Timing](scripts/ctcf/timing.py) | [Direct, cached and update trials](results_summary/ctcf/scan_timing.csv) |
-| Table 3 | [Shortlist timing](scripts/ctcf/shortlist.py) | [Work](results_summary/ctcf/pruning.csv), [times](results_summary/ctcf/pruning_timing.csv) |
-| Figure S1 | [Motif-order controls](scripts/ctcf/specificity.py) | [Shuffles](results_summary/ctcf/decoys.csv), [positions](results_summary/ctcf/placement_distance.csv) |
-| Figure S2 | [Flanking sensitivity](scripts/ctcf/atlas.py) | [Substitution means](results_summary/ctcf/flank_substitutions.csv), [affinity bins](results_summary/ctcf/placement_dose.csv) |
-| Figure S3 | [Tissue analysis](scripts/ctcf/tissues.py) | [Tissue differences](results_summary/ctcf/tissue_detail.csv), [depth groups](results_summary/ctcf/depth_panels.csv) |
-
-## Rebuild the figures and run the tests
+## Recreate the figures and tables
 
 ```bash
 python -m pip install -r requirements.txt
-python scripts/13_paper_figures.py
 python -m pytest -q
+python scripts/13_paper_figures.py
 ```
 
-The plotting command writes ten vector PDF figures and 360 dpi PNG previews in `figures/paper/` and 32 LaTeX table bodies in `paper/tables/`. The tests require C11 and C++17 compilers for the exact-scan checks. The two example sequences, tests and plot inputs are included. The checks and plotting commands run offline on a CPU after installing the dependencies.
-
-The [full analysis guide](scripts/ctcf/README.md) describes how to obtain the original inputs, refit the model and run the comparisons. It also explains the chromosome split, the external panels and the development of the analyses. Retraining requires the source datasets and separate checkpoints. This repository distributes aggregate measurements without locus identifiers or donor genotypes.
+The script writes vector PDFs and PNGs to `figures/readout/` and LaTeX rows to `paper/tables/readout/`. Tests and graphics run independently of the raw study files and pretrained encoders. The [guide](scripts/readout/README.md) lists the original inputs and training commands. Earlier CTCF motif work remains under `scripts/ctcf/`, including the shared count loaders and comparator code. The current method, trained coefficients and figure inputs are under `readout/` in the respective directories.

@@ -25,6 +25,7 @@ TEST = {'chr10','chr20','chr21','chr22'}
 AUTOSOMES = {f'chr{k}' for k in range(1,23)}
 ABC = 'ACGT'
 KEYS = ['chrom','pos0','ref','alt']
+DONOR_COLUMNS = [f'{allele}{i}' for i in range(1,5) for allele in ('ref','alt')]
 CHECKSUMS = {
     'accB.tgz': '66adf75cc7174dee788e0fc4524486ad103bfe3699094645e6aff67ef062743d',
     'ASB.tgz': 'da0119bd244a42bbde7ab2171bb1e24e758051978c0f28867234abe2dc76e637',
@@ -170,10 +171,9 @@ def all_entex():
             pair = counter.setdefault((c,p,r,a),[0]*8)
             pair[2*donor] += cr
             pair[2*donor+1] += ca
-    names = [f'{b}{k}' for k in range(1,5) for b in ('ref','alt')]
-    t = pd.DataFrame([(*k,*v) for k,v in counter.items()],columns=KEYS+names)
-    t['c_ref'] = t[names[::2]].sum(axis=1)
-    t['c_alt'] = t[names[1::2]].sum(axis=1)
+    t = pd.DataFrame([(*k,*v) for k,v in counter.items()],columns=KEYS+DONOR_COLUMNS)
+    t['c_ref'] = t[DONOR_COLUMNS[::2]].sum(axis=1)
+    t['c_alt'] = t[DONOR_COLUMNS[1::2]].sum(axis=1)
     t = t[t.c_ref+t.c_alt>=10].copy()
     assert len(t)==81618
     return t
@@ -190,7 +190,7 @@ def recover_entex():
     selected['split'] = np.select([selected.chrom.isin(TEST),selected.chrom.isin(['chr8','chr9'])],
                                   ['test','val'],default='train')
     selected['c_ref_d4'],selected['c_alt_d4'] = selected.ref4,selected.alt4
-    original = selected[KEYS+['seq_ref','c_ref','c_alt','c_ref_d4','c_alt_d4','split']+names].copy()
+    original = selected[KEYS+['seq_ref','c_ref','c_alt','c_ref_d4','c_alt_d4','split']+DONOR_COLUMNS].copy()
     if SOURCE.exists():
         archive = pd.read_parquet(SOURCE,columns=list(original.columns[:-8]))
         pd.testing.assert_frame_equal(archive.reset_index(drop=True),original.iloc[:,:-8],

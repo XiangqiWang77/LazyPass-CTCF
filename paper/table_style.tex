@@ -1,7 +1,7 @@
 % Table headings and rules share the colour of the article's vector plots.
 \definecolor{tableInk}{HTML}{0B2A3A}
 \definecolor{tableAccent}{HTML}{1E4B6B}
-\definecolor{tableRule}{HTML}{677A84}
+\definecolor{tableRule}{HTML}{3E5F7A}
 \newcommand{\tgroup}[1]{\textcolor{tableAccent}{\textbf{#1}}}
 \newcommand{\thd}[1]{\textcolor{tableInk}{\textbf{#1}}}
 % Bold the point estimate only. Bootstrap standard errors retain regular weight.
@@ -12,4 +12,4 @@
 \newcommand{\groupdivider}{\addlinespace[2.7pt]}
 \newcommand{\tstart}{\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.10}\arrayrulecolor{tableRule}}
 \newcommand{\tnote}[1]{\par\vspace{3pt}\noindent\footnotesize #1\par}
-\newcommand{\withse}[2]{#1\,{\normalfont\textcolor{black!82}{(#2)}}}
+\newcommand{\withse}[2]{#1\,{\normalfont\textcolor{tableInk!84}{(#2)}}}

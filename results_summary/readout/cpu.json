@@ -1,0 +1,8 @@
+{
+  "blas_threads": 1,
+  "numpy": "2.2.6",
+  "warmups": 1,
+  "repeats": 7,
+  "precision": "float64",
+  "cpu": "Intel(R) Xeon(R) Platinum 8268 CPU @ 2.90GHz"
+}

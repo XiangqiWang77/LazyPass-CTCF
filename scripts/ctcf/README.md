@@ -1,8 +1,10 @@
-# CTCF analysis
+# Earlier CTCF motif analysis
+
+The current [LazyPass analysis](../readout/README.md) fits a ridge readout on frozen genome model features. This directory supplies its count panels, feature extraction and comparison models. The rest of this guide records the earlier motif experiments.
 
 [Example and results guide](../../README.md) · [Aggregate results](../../results_summary/ctcf/) · [Plots](graphics.py) · [Table generator](tables.py)
 
-The paper asks when a shared CTCF match changes the prioritization of heterozygous variants. The fitted model and all figure inputs are included. The [scorer](../../lazypass/ctcf.py), [ranking algorithm](../../lazypass/ranking.py), and [example](../../examples/ctcf.tsv) work offline with NumPy and SciPy.
+The earlier study asks when a shared CTCF match changes the prioritization of heterozygous variants. The fitted model and all figure inputs are included. The [scorer](../../lazypass/ctcf.py), [ranking algorithm](../../lazypass/ranking.py), and [example](../../examples/ctcf.tsv) work offline with NumPy and SciPy.
 
 ## Verify the distributed results
 
