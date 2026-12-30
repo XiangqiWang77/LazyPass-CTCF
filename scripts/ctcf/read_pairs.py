@@ -75,7 +75,7 @@ def physical_distance(frame):
         d0 = abs(a['position']).astype(int)
         np.testing.assert_array_equal(d0>=28, a['separated'])
         # Only the magnitude of the offset is retained. Group read shares
-        # to the nearest percentage point for the scatter display.
+        # to the nearest percentage point for the separation audit.
         xy = np.c_[d0[one],np.rint(100*read[one]).astype(int)]
         cells, mult = np.unique(xy, axis=0, return_counts=True)
         for (x,y),n in zip(cells,mult):

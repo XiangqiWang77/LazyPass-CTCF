@@ -6,7 +6,7 @@ The paper asks when a shared CTCF match changes the prioritization of heterozygo
 
 ## Verify the distributed results
 
-Run `python -m scripts.ctcf.verify` to check the two synthetic sequences and recompute the reported read fractions and 1% list changes from the aggregate tables. It needs NumPy and SciPy only.
+Run `python -m scripts.ctcf.verify` to check the two synthetic sequences and recompute read fractions, substitution averages, tissue comparisons and 1% list changes from the aggregate tables. It needs NumPy and SciPy only.
 
 From the repository root, use a Python 3.11 environment with C11 and C++17 compilers. Set `CC` and `CXX` if the defaults `cc` and `c++` are unsuitable. The CTCF tests use synthetic and aggregate data.
 
@@ -70,7 +70,7 @@ Continue on the CPU. The probe fits use the stored features. Stage `study` assem
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m scripts.ctcf.probes
 python -m scripts.ctcf.probes --paired
-for task in study deep_metrics metrics expanded unique robust spatial specificity replicate tissues placement matching read_pairs timing shortlist
+for task in study deep_metrics metrics expanded unique robust spatial specificity replicate tissues placement matching read_pairs atlas tissue_controls recurrence timing shortlist
 do
     python -m scripts.ctcf."$task" || exit 1
 done
@@ -92,6 +92,8 @@ Run `python scripts/13_paper_figures.py` to rebuild all figures and table bodies
 * `lp` uses the fitted matrix with 100 bp flanks. `local` removes the flanks with parameters fixed. `focal` refits the matrix without flanks. `ratio` and `diff` are the two published-network outputs in alternate-to-reference order. `hybrid` averages LazyPass and the reference probe.
 * `count_frequencies.csv` tabulates how many sites have each pair of pooled allele counts, by panel and threshold group. Each site has equal weight in `read_pairs.csv`. The group splits use the trained model and the two-read endpoint is invariant under allele exchange. The depth-20 rows repeat this descriptive analysis using the higher minimum depth.
 * `match_distance_reads.csv` groups the read fraction to the nearest percentage point and keeps the absolute distance of a sufficient match. `matched_shares.csv` tabulates the two fractions in each matched comparison to 0.01 percentage point. This precision preserves the direction of every difference in the reported panels.
-* `membership_grid.csv` groups scores into bins of width 0.025 beginning at the focal and full cutoffs. Negative bin numbers are below the respective cutoff. Figure 5 uses the mean of the score pairs in each bin to preserve the score bound. Selection uses unrounded scores.
-* `wr` is depth-weighted Pearson correlation. `nll` is the mean negative log count probability. `top.csv` distinguishes all magnitude or call hits from directionally correct successes. The first observation in each bootstrap calculation is the original sample, followed by 2,000 resamples of occupied blocks.
+* `membership_grid.csv` groups scores into bins of width 0.025 beginning at the focal and full cutoffs. Negative bin numbers are below the respective cutoff. The offline check uses these counts to reconstruct both lists. Figure 5a uses `cutoff_profile.csv` for the displaced variants, marking the exact full-score cutoff with `at_cutoff=1`. Selection uses unrounded scores.
+* [Sequence and tissue profiles](atlas.py) reconstruct the strongest separated placement per variant. `motif_tracks.csv` reports the mean signal over windows by distance. `flank_bases.csv` holds base counts, and `flank_substitutions.csv` gives mean changes as a fraction of the focal contrast. The four assignments include the unchanged base. The `other_mean` column averages the three alternatives.
+* `tissue_similarity.csv` reports rank correlations over shared covered variants. Exact ratios $(2k+1)/(2(n-k)+1)$ preserve ties after orienting the counts to the favored allele. `tissue_controls.csv` compares matched sets and distinct donors. `tissue_pair_counts.csv` groups qualifying and expected pairs by the number of covered tissues per variant. The offline check divides the pair counts in each group by the number of possible pairs per site, then averages over sites. `tissue_recurrence.csv` averages the probability of a directional or unsigned event in two tissues over variants, including a fixed-depth calculation with hypergeometric sampling. See [controls](tissue_controls.py) and [recurrence](recurrence.py).
+* `wr` is depth-weighted Pearson correlation. `nll` is the mean negative log count probability. `top.csv` distinguishes all magnitude or call hits from directionally correct successes. The first observation in each bootstrap calculation is the original sample, followed by 2,000 resamples of occupied blocks. In tables with uncertainty, parentheses give the sample standard deviation of the finite resampled statistics (`se`). Earlier `lo` and `hi` fields are retained for compatibility with previous aggregate files.
 * [Initial scope](analysis_plan.md), [comparison decisions](comparisons.md), [tissue analysis](tissues.md) and [placement analysis](placement.md) document the retrospective development of these comparisons.

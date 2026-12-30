@@ -66,14 +66,15 @@ def get(df, **conditions):
     return a.iloc[0]
 
 
-def page(h):
-    return plt.figure(figsize=(WIDTH/72,h/72),dpi=144)
+def page(h,width=WIDTH):
+    return plt.figure(figsize=(width/72,h/72),dpi=144)
 
 
 def box(fig,x,y,w,h,empty=False):
     """Axes bounds in points from the upper left corner of the printed page."""
     H = fig.get_figheight()*72
-    ax = fig.add_axes([x/WIDTH,1-(y+h)/H,w/WIDTH,h/H])
+    W = fig.get_figwidth()*72
+    ax = fig.add_axes([x/W,1-(y+h)/H,w/W,h/H])
     if empty:
         ax.set(xlim=(0,w),ylim=(h,0))
         ax.set_axis_off()
@@ -83,7 +84,7 @@ def box(fig,x,y,w,h,empty=False):
 def text(fig,x,y,t,**kw):
     options = dict(va='center',ha='left')
     options.update(kw)
-    return fig.text(x/WIDTH,1-y/(fig.get_figheight()*72),t,**options)
+    return fig.text(x/(72*fig.get_figwidth()),1-y/(fig.get_figheight()*72),t,**options)
 
 
 def panel(fig,x,y,letter):
@@ -95,22 +96,12 @@ def baseline(ax,val=0.,vertical=False):
     f(val,color=GREY,lw=.62,ls=(0,(3.1,2.6)),zorder=0)
 
 
-def mark(ax,x,lo,y,hi,color,marker='o',size=4.,horizontal=False,open_marker=False):
-    """Show a point estimate and its actual lower/upper limits even for asymmetric intervals."""
-    a,b = ([lo,hi],[x,x]) if not horizontal else ([x,x],[lo,hi])
-    ax.plot(b,a,color=color,lw=.92,zorder=3)
-    ax.plot(b,a,marker='|' if horizontal else '_',ls='none',ms=3.7,mew=.78,
-            color=color,zorder=3)
-    ax.plot(*((x,y) if not horizontal else (y,x)),marker=marker,lw=0,
-            color=color,mfc='white' if open_marker else color,ms=size,
-            mew=.8 if open_marker else .45,mec=color if open_marker else 'white',zorder=4)
-
-
-def logo(ax,matrix):
+def logo(ax,matrix,*,counts=False):
     """Stack letters scaled to their information content under a uniform background."""
-    e = np.exp(matrix-matrix.max(axis=1,keepdims=True))
+    e = matrix if counts else np.exp(matrix-matrix.max(axis=1,keepdims=True))
     p = e/e.sum(axis=1,keepdims=True)
-    bits = p*(2+np.sum(p*np.log2(p),axis=1,keepdims=True))
+    logs = np.log2(p, out=np.zeros_like(p), where=p>0)
+    bits = p*(2+np.sum(p*logs,axis=1,keepdims=True))
     font = FontProperties(family='DejaVu Sans',weight='bold')
     paths = {b:TextPath((0,0),b,prop=font,size=1.) for b in AA}
     for j,row in enumerate(bits,1):

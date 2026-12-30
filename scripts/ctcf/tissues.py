@@ -8,8 +8,7 @@ from lazypass import DATA_ROOT
 from lazypass.ctcf import CTCF
 from lazypass.ranking import shortlist
 from lazypass.solver import smoothed_log_ratio
-from .data import TEST, ABC, distance_to, reference_windows
-from .inputs import augmented, CACHE, count_inputs
+from .inputs import ABC, augmented, CACHE, count_inputs
 from .bootstrap import Blocks, interval, safe
 from .metrics import dump
 
@@ -22,6 +21,7 @@ def records():
     """Preserve locus, tissue and donor labels only in the local cache."""
     dest = CACHE/'per_experiment.parquet'
     if not dest.exists():
+        from .data import TEST
         positions = {}
         rows = []
         tags = {c.encode() for c in TEST}
@@ -63,6 +63,7 @@ def records():
 
 
 def split(d,x):
+    from .data import distance_to, reference_windows
     tests = d[d.split.isin(('reserve','test'))]
     t = tests[KEY+['c_ref','c_alt','n','snv_idx']+MODELS].copy()
     counts = x.groupby(KEY,as_index=False)[['cr','ca']].sum()

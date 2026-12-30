@@ -7,9 +7,16 @@ from lazypass.solver import beta_binomial_logpmf
 
 
 def interval(x):
-    """Full estimate and paired pointwise percentile limits, skipping undefined draws."""
-    return dict(value=float(x[0]),lo=float(np.nanquantile(x[1:],.025)),
-                hi=float(np.nanquantile(x[1:],.975)),valid=int(np.isfinite(x[1:]).sum()))
+    """Estimate and bootstrap SE. Row zero is the original sample, never a draw.
+
+    Retain the previous quantile fields for compatibility with archived results.
+    For a paired contrast callers supply the difference from each joint draw.
+    """
+    a = np.asarray(x, dtype=float)
+    draws = a[1:][np.isfinite(a[1:])]
+    se = float(draws.std(ddof=1)) if len(draws)>1 else np.nan
+    lo, hi = np.quantile(draws, [.025, .975]) if len(draws) else (np.nan, np.nan)
+    return dict(value=float(a[0]),lo=float(lo),hi=float(hi),valid=int(len(draws)),se=se)
 
 
 def safe(x,y):

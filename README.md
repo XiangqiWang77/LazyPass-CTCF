@@ -30,6 +30,10 @@ In [matched pairs](results_summary/ctcf/matched_shares.csv), the site with a suf
 
 The check also verifies the score bound and reconstructs changes to the first 1% of the rankings using [grouped score counts](results_summary/ctcf/membership_grid.csv). For example, 24 of 195 AlleleDB selections changed. The 24 incoming variants contributed 21 directional hits and the 24 outgoing variants contributed 13. The full list contained 173 hits compared with 165 using focal scores alone.
 
+[Neighbor profiles](results_summary/ctcf/motif_tracks.csv) summarize the model signal at 130 held-out variants with one sufficient, separate CTCF match. In motif orientation, 129 shared matches carried G at position 10. The model's largest mean response to alternative bases occurred at this position, 54.9% of the focal contrast.
+
+Across 335 comparable EN-TEx tissue pairs, median Spearman correlation of the measured log ratio was 0.813 at strong focal sites and 0.194 at weaker sites. Among 220 strong focal variants, two distinct tissues both showed a directional effect of at least 0.4 log units with probability 46.0% below the halving threshold and 23.5% at or above it. The [tissue calculations](scripts/ctcf/recurrence.py) give each variant equal weight. The offline check reconstructs these probabilities from [grouped tissue-pair counts](results_summary/ctcf/tissue_pair_counts.csv). For sites covered in $m$ tissues, divide the number of qualifying pairs by $m(m-1)/2$. Sum across coverage groups and divide by the total number of sites.
+
 ## Score two sequences
 
 ```bash
@@ -48,6 +52,8 @@ The input is a tab-separated file with a header and columns `id`, `sequence`, `p
 
 For a dense map, `CTCF.load().scan(sequence)` in [lazypass.ctcf](lazypass/ctcf.py) returns an array with one row per position and four columns in ACGT order. The reference entries are zero.
 
+For a particular variant, `score, focal, mass, flank = model.scan(sequence, parts=True)` exposes the terms in Eqs. (3) and (4), where `model = CTCF.load()`. Use the reference and alternate entries from `mass[pos]` as `ref` and `alt`. The call `model.half_affinity(ref, alt)` gives the shared affinity that halves the focal contrast. For a target `tau` between zero and the absolute focal score, `model.cutoff_affinity(ref, alt, tau)` gives the threshold in Eq. (7).
+
 ## Find a result
 
 | Article | Analysis or code | Inputs and estimates |
@@ -55,13 +61,16 @@ For a dense map, `CTCF.load().scan(sequence)` in [lazypass.ctcf](lazypass/ctcf.p
 | Equations 1–9 | [Scoring](lazypass/ctcf.py), [exact ranking](lazypass/ranking.py), [cutoff tests](tests/test_ctcf_threshold.py) | [Fitted motif](results_summary/ctcf/learned_matrix.csv), [parameters](results_summary/ctcf/model.json) |
 | Figure 1 | [Observed counts](scripts/ctcf/read_pairs.py) | [Joint frequencies](results_summary/ctcf/count_frequencies.csv) |
 | Figure 2 | [Training](scripts/ctcf/refit.py) | [Fixed motifs](results_summary/ctcf/validation.csv), [penalties](results_summary/ctcf/matrix_validation.csv) |
-| Figure 3 | [Flank affinity](scripts/ctcf/placement.py), [allele balance](scripts/ctcf/read_pairs.py) | [Affinity bins](results_summary/ctcf/placement_dose.csv), [two reads](results_summary/ctcf/read_pairs.csv) |
-| Figure 4 | [Matched variants](scripts/ctcf/matching.py) | [Distances](results_summary/ctcf/match_distance_reads.csv), [pairs](results_summary/ctcf/matched_shares.csv), [contrasts](results_summary/ctcf/matched_pairs.csv) |
+| Figure 3 | [Model profiles and substitutions](scripts/ctcf/atlas.py) | [Tracks](results_summary/ctcf/motif_tracks.csv), [logo counts](results_summary/ctcf/flank_bases.csv), [base changes](results_summary/ctcf/flank_substitutions.csv) |
+| Figure 4 | [Matched variants](scripts/ctcf/matching.py), [allele balance](scripts/ctcf/read_pairs.py) | [Separation](results_summary/ctcf/placement_fractions.csv), [pairs](results_summary/ctcf/matched_shares.csv), [two reads](results_summary/ctcf/read_pairs.csv) |
 | Table 1 | [Prediction accuracy](scripts/ctcf/metrics.py) | [Scores](results_summary/ctcf/scores.csv), [paired contrasts](results_summary/ctcf/contrasts.csv) |
-| Figure 5 and Table 2 | [Shortlist changes](scripts/ctcf/placement.py) | [Score pairs](results_summary/ctcf/membership_grid.csv), [cutoffs](results_summary/ctcf/placement_cutoff.csv), [rankings](results_summary/ctcf/top.csv) |
-| Figure 6 | [Tissue analysis](scripts/ctcf/tissues.py) | [Tissues](results_summary/ctcf/tissue_detail.csv), [annotation and depth](results_summary/ctcf/depth_panels.csv) |
+| Figure 5 and Table 2 | [Shortlist changes](scripts/ctcf/placement.py) | [Score profiles](results_summary/ctcf/cutoff_profile.csv), [precision and recall](results_summary/ctcf/curve.csv), [cutoffs](results_summary/ctcf/placement_cutoff.csv), [rankings](results_summary/ctcf/top.csv) |
+| Figure 6 | [Rank correlations](scripts/ctcf/atlas.py), [recurrence](scripts/ctcf/recurrence.py), [donor controls](scripts/ctcf/tissue_controls.py) | [Pairs](results_summary/ctcf/tissue_similarity.csv), [recurrence](results_summary/ctcf/tissue_recurrence.csv), [flags](results_summary/ctcf/tissue_rank.csv), [controls](results_summary/ctcf/tissue_controls.csv) |
+| Figure 7 | [Timing](scripts/ctcf/timing.py) | [Direct, cached and update trials](results_summary/ctcf/scan_timing.csv) |
 | Table 3 | [Shortlist timing](scripts/ctcf/shortlist.py) | [Work](results_summary/ctcf/pruning.csv), [times](results_summary/ctcf/pruning_timing.csv) |
 | Figure S1 | [Motif-order controls](scripts/ctcf/specificity.py) | [Shuffles](results_summary/ctcf/decoys.csv), [positions](results_summary/ctcf/placement_distance.csv) |
+| Figure S2 | [Flanking sensitivity](scripts/ctcf/atlas.py) | [Substitution means](results_summary/ctcf/flank_substitutions.csv), [affinity bins](results_summary/ctcf/placement_dose.csv) |
+| Figure S3 | [Tissue analysis](scripts/ctcf/tissues.py) | [Tissue differences](results_summary/ctcf/tissue_detail.csv), [depth groups](results_summary/ctcf/depth_panels.csv) |
 
 ## Rebuild the figures and run the tests
 
@@ -71,6 +80,6 @@ python scripts/13_paper_figures.py
 python -m pytest -q
 ```
 
-The plotting command writes seven PDF figures and 360 dpi PNG previews in `figures/paper/` and 29 LaTeX table bodies in `paper/tables/`. The tests require C11 and C++17 compilers for the exact-scan checks. The two example sequences, tests and plot inputs are included. No GPU or downloads are required after installing the dependencies.
+The plotting command writes ten vector PDF figures and 360 dpi PNG previews in `figures/paper/` and 32 LaTeX table bodies in `paper/tables/`. The tests require C11 and C++17 compilers for the exact-scan checks. The two example sequences, tests and plot inputs are included. The checks and plotting commands run offline on a CPU after installing the dependencies.
 
 The [full analysis guide](scripts/ctcf/README.md) describes how to obtain the original inputs, refit the model and run the comparisons. It also explains the chromosome split, the external panels and the development of the analyses. Retraining requires the source datasets and separate checkpoints. This repository distributes aggregate measurements without locus identifiers or donor genotypes.

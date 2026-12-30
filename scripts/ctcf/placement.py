@@ -157,24 +157,15 @@ def summarize(d):
 
 
 def fixed_cutoff(model, ref, alt, tau):
-    """Return F at a fixed positive cutoff smaller than the focal magnitude."""
-    b, u = np.exp([model.logB, model.logU])
-    low, high = np.minimum(ref, alt), np.maximum(ref, alt)
-    p = (u + high) * (b + low)
-    t = b + u + low + high
-    if not np.all(np.isfinite(tau)) or np.any(np.asarray(tau) <= 0):
-        raise ValueError('Expected a positive finite cutoff')
-    target = ((u-b)*(high-low)) / np.expm1(tau / model.scale) - p
-    if np.any(target <= 0):
-        raise ValueError('The focal score must strictly exceed the cutoff')
-    return 2 * target / (t + np.sqrt(t*t + 4*target))
+    """Shared affinity at a fixed list cutoff, in the units of the fitted model."""
+    return model.cutoff_affinity(ref,alt,tau)
 
 
 def displacements(frame):
     """Hold the full-list cutoff fixed and decompose each displaced score."""
     from .metrics import BUDGETS
     model = CTCF.load()
-    rows = []
+    rows, profiles = [], []
     for key, panel in groups(frame).items():
         if key not in ('both','alleledb','adastra'):
             continue
@@ -199,8 +190,25 @@ def displacements(frame):
             need = q['other'] * half < cut
             np.testing.assert_array_equal(enough, q['one'] < tau)
             other = q['other'] * half
-            np.testing.assert_array_equal(need, model.signal(a+other)-model.signal(r+other) > tau)
+            rest = model.signal(a+other)-model.signal(r+other)
+            np.testing.assert_array_equal(need, rest > tau)
             assert (m[out] < tau).all() and (d[out] > tau).all()
+            if budget == .01:
+                # For a fixed set of displaced sites, tabulate the empirical
+                # number reaching each score. Include the exact cutoff so
+                # the crossing is computed before any display rounding.
+                series = {'focal': d[out], 'without': rest,
+                          'one': q['one'], 'full': m[out]}
+                assert all(np.all(z >= 0) for z in series.values())
+                assert np.all(m[out] <= np.minimum(q['one'],rest)+1e-11)
+                assert np.all(np.maximum(q['one'],rest) <= d[out]+1e-11)
+                top = np.ceil(d[out].max()*10)/10+.1
+                grid = np.unique(np.r_[np.arange(0,top+.001,.01),tau])
+                for cutoff in grid:
+                    profiles.append(dict(set=key, threshold=cutoff, at_cutoff=int(cutoff==tau),
+                                         removed=len(out),
+                                         **{name:int((x>=cutoff).sum())
+                                            for name,x in series.items()}))
             correct = hits & (v.local.to_numpy()*y > 0)
             rows.append(dict(set=key, budget=budget, k=k, cutoff=tau, focal_cutoff=d[p[k-1]],
                         removed=len(out), halved=(q['total']>=1).sum(),
@@ -209,6 +217,7 @@ def displacements(frame):
                         separated=(enough & q['separated']).sum(),
                         removed_correct=correct[out].sum(), new_correct=correct[new].sum()))
     dump(rows,'placement_cutoff')
+    dump(profiles,'cutoff_profile')
 
 
 if __name__ == '__main__':

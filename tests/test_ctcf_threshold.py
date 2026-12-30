@@ -172,3 +172,41 @@ def test_cut_for_an_arbitrary_list_is_distinct_from_the_half_contrast():
     for invalid in [np.inf,0.,-1.,np.max(local)+1]:
         with pytest.raises(ValueError):
             fixed_cutoff(m,r,a,invalid)
+
+
+def test_cutoff_near_focal_agrees_with_high_precision_equation_seven():
+    from decimal import Decimal, localcontext
+    m=CTCF.load()
+    # Compute the direct exponential equation using 75-digit decimal arithmetic.
+    with localcontext() as ctx:
+        ctx.prec=75
+        b,u=Decimal(m.logB).exp(),Decimal(m.logU).exp()
+        alpha=Decimal(m.scale)
+        for x,y in [(0.,1.e-8),(1.e-7,1.e-4),(.001,.1),(2.,4.)]:
+            low,high=Decimal(x),Decimal(y)
+            p=(b+low)*(u+high)
+            q=(u+low)*(b+high)
+            t=b+u+low+high
+            d=alpha*(q/p).ln()
+            for margin in [1.e-4,1.e-8,1.e-12]:
+                tau=float(d)*(1-margin)
+                z=(q-p)/((Decimal(tau)/alpha).exp()-1)-p
+                expected=float(((t*t+4*z).sqrt()-t)/2)
+                v=m.cutoff_affinity(x,y,tau)
+                # The precision of long double varies across platforms.
+                rtol=12*float(np.finfo(np.longdouble).eps)/margin+1.e-14
+                assert v==pytest.approx(expected,rel=rtol,abs=0.)
+                assert v==m.cutoff_affinity(y,x,tau)
+
+
+def test_cutoff_broadcasting_and_invalid_masses():
+    m=CTCF.load()
+    r=np.array([[1.e-8],[1.e-7]])
+    a=np.array([[1.e-4,1.e-5,1.e-3]])
+    targets=np.array([.001,.1,.5])
+    v=m.cutoff_affinity(r,a,targets)
+    assert v.shape==(2,3)
+    np.testing.assert_allclose(m.signal(a+v)-m.signal(r+v),np.tile(targets,(2,1)),atol=2.e-14)
+    for f,g,t in [(1,1,.1),(-1,2,.1),(np.nan,1,.1),(0,np.inf,.1),(0,1,np.nan),(0,1,0)]:
+        with pytest.raises(ValueError):
+            m.cutoff_affinity(f,g,t)

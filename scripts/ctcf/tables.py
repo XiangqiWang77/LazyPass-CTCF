@@ -45,10 +45,12 @@ def best(values, lower=False, fmt=str):
     return [emphasize(fmt(v), fmt(v)==which) for v in values]
 
 
-def ci(r,d=3,factor=1,highlight=False):
-    v,l,h = [f(x*factor,d) for x in (r.value,r.lo,r.hi)]
-    v = emphasize(v,highlight)
-    return rf'\dci{{{v}}}{{{l}}}{{{h}}}'
+def estimate(r,d=3,factor=1,highlight=False):
+    """Point estimate and paired bootstrap standard error on the displayed scale."""
+    if not np.isfinite(r.se) or r.se<0:
+        raise ValueError('Missing bootstrap standard error')
+    v = emphasize(f(r.value*factor,d),highlight)
+    return rf'\withse{{{v}}}{{{f(r.se*factor,d)}}}'
 
 
 def nn(n):
@@ -80,7 +82,7 @@ def quantitative():
                 extreme = (min if metric == 'nll' else max)(r.value for r in v)
                 for output,r in zip(cells,v):
                     lead = metric in ('wr','nll') and fmt(r.value)==fmt(extreme)
-                    output.append(ci(r,highlight=lead) if metric=='wr'
+                    output.append(estimate(r,highlight=lead) if metric=='wr'
                                   else emphasize(fmt(r.value),lead))
         rows.extend(row(*c) for c in cells)
     write('quantitative',rows)
@@ -94,7 +96,7 @@ def priority():
         a = get(matched,set=key,model='lp')
         rows.append(row(DATA[key],nn(v.n),nn(v.positive),nn(v.selected),
                     nn(v['any']),f'{nn(v.ref_right)}/{nn(v.ref)}',f'{nn(v.alt_right)}/{nn(v.alt)}',
-                    nn(v.correct),ci(v,1,100,highlight=True),f(100*v.correct/v.positive,1),
+                    nn(v.correct),estimate(v,1,100,highlight=True),f(100*v.correct/v.positive,1),
                     f(a.expected_correct,1)))
     write('priority',rows)
     p,t = data('pruning'),data('pruning_timing')
@@ -137,7 +139,7 @@ def partition():
         s = scores[(scores['set']==label)&(scores.metric=='wr')]
         a = get(s,model='lp')
         rows.append(row(lbl,nn(a.n),nn(a.blocks),f(get(s,model='H11_100_cap').value),
-                        ci(a),f(get(s,model='cnn').value),nn(t.n),f'{nn(t.correct)}/{nn(t.selected)}'))
+                        estimate(a),f(get(s,model='cnn').value),nn(t.n),f'{nn(t.correct)}/{nn(t.selected)}'))
     write('partitions',rows)
     sites = data('same_sites')
     rows = []
@@ -146,8 +148,8 @@ def partition():
         def v(key,metric):
             return get(t,cohort=key,metric=metric)
         a = v('paired','observed')
-        rows.append(row(cut,nn(a.n),ci(a),*(f(v(cohort,key).value) for cohort in ['EN-TEx','AlleleDB']
-                      for key in ['lp','hybrid']),ci(v('paired','difference'))))
+        rows.append(row(cut,nn(a.n),estimate(a),*(f(v(cohort,key).value) for cohort in ['EN-TEx','AlleleDB']
+                      for key in ['lp','hybrid']),estimate(v('paired','difference'))))
     write('common',rows)
 
 
@@ -180,7 +182,7 @@ def uncertainty():
     for k,lbl in [('both','EN-TEx'),('alleledb','AlleleDB')]:
         rows.append(r'\multicolumn{4}{@{}l}{\tgroup{'+lbl+r'}}\\')
         for a,b,name in labels:
-            rows.append(row(name,*[ci(get(dif,set=k,width=x,left=a,right=b))
+            rows.append(row(name,*[estimate(get(dif,set=k,width=x,left=a,right=b))
                                      for x in [250000,1000000,5000000]]))
         if k=='both': rows.append(r'\groupdivider')
     write('uncertainty',rows)
@@ -188,7 +190,7 @@ def uncertainty():
     rows = []
     for j in range(1,5):
         a,b,c,t = [get(donors,donor=j,metric=m) for m in ('wr','local','delta','attenuation')]
-        rows.append(row(j,nn(a.train),nn(a.test),f(a.rho,4),f(b.value),ci(a),ci(c),ci(t,2)))
+        rows.append(row(j,nn(a.train),nn(a.test),f(a.rho,4),f(b.value),estimate(a),estimate(c),estimate(t,2)))
     write('donors',rows)
     robust = data('robust')
     cuts = [('unique31','Unique 31-mer'),('unique51','Unique 51-mer'),
@@ -216,7 +218,7 @@ def biology():
         for mode in ['plain','adjusted']:
             v = fits[fits['set'].eq(key)&fits['mode'].eq(mode)&(fits.width==1000000)]
             rows.append(row(DATA[key] if mode=='plain' else '','No' if mode=='plain' else 'Yes',
-                            *(ci(get(v,term=k),2) for k in ['local','near','outer','near_minus_outer'])))
+                            *(estimate(get(v,term=k),2) for k in ['local','near','outer','near_minus_outer'])))
     write('distance',rows)
     rows = []
     means = data('attenuation_means')
@@ -227,7 +229,7 @@ def biology():
             low,high = [get(means,high=v,**args) for v in [0,1]]
             diff = get(change,**args)
             rows.append(row(DATA[name] if j==0 else '',f(cut,1),f'{half:.0%}'.replace('%',r'\%'),
-                            int(low.n),f(low.value*100,1),int(high.n),f(high.value*100,1),ci(diff,1,100,highlight=(j==0))))
+                            int(low.n),f(low.value*100,1),int(high.n),f(high.value*100,1),estimate(diff,1,100,highlight=(j==0))))
         if name=='both': rows.append(r'\groupdivider')
     write('cutoffs',rows)
     q = data('by_allele')
@@ -238,7 +240,7 @@ def biology():
             l = get(q,set=name,side=side,term='abs_y')
             s = get(q,set=name,side=side,term='signed_y')
             rows.append(row(DATA[name] if i==0 else '', ['Ref','Alt','Both'][i],
-                            nn(r.low_n),nn(r.high_n),ci(r,1,100),ci(l,2),ci(s,2)))
+                            nn(r.low_n),nn(r.high_n),estimate(r,1,100),estimate(l,2),estimate(s,2)))
     write('sides',rows)
 
 
@@ -248,21 +250,21 @@ def tissue_tables():
     for k,g in [('all','All'),('isolated','Isolated')]:
         for j,r in enumerate(q[q['set'].eq('both')&q.group.eq(k)].itertuples()):
             rows.append(row(g if j==0 else '',int(r.min_tissues),nn(r.n0),f(r.low*100,1),
-                            nn(r.n1),f(r.high*100,1),ci(r,1,100)))
+                            nn(r.n1),f(r.high*100,1),estimate(r,1,100)))
     write('tissues',rows)
     h = data('tissue_hits')
     t = h[h['set'].eq('both')&h.model.eq('lp')]
     rows = []
     for r in t.itertuples():
         rows.append(row(int(r.min_depth),nn(r.n),nn(r.total_hits),f'{int(100*r.budget)}\\%',
-                     nn(r.k),nn(r.correct),nn(r.one),nn(r.conflicts),ci(r,1,100),f(r.expected,1)))
+                     nn(r.k),nn(r.correct),nn(r.one),nn(r.conflicts),estimate(r,1,100),f(r.expected,1)))
     write('recurrence',rows)
     p = data('depth_panels')
     rows = []
     bands = ['10--19','20--49','50--99',r'$\ge 100$',r'$\ge 20$']
     for i,(lo,hi) in enumerate([(10,20),(20,50),(50,100),(100,1e10),(20,1e10)]):
         q = [get(p,set=k,start=lo,end=hi) for k in ['both','outside']]
-        rows.append(row(bands[i],*(v for r in q for v in [nn(r.n),nn(r.blocks),ci(r)])))
+        rows.append(row(bands[i],*(v for r in q for v in [nn(r.n),nn(r.blocks),estimate(r)])))
     write('depth',rows)
 
 
@@ -278,7 +280,7 @@ def placement():
             a = get(frac,set=panel,contrast=label)
             assert int(a.positive)==int(v.n)
             rows.append(row(DATA[panel] if j==0 else '',desc,
-                            f'{int(a.positive)}/{int(a.n)}',ci(a,1,100),ci(v,1,100)))
+                            f'{int(a.positive)}/{int(a.n)}',estimate(a,1,100),estimate(v,1,100)))
         if panel=='both': rows.append(r'\groupdivider')
     write('placements',rows)
     scores = data('placement_ablation')
@@ -327,7 +329,7 @@ def screens():
             rows.append(row(DATA[name] if i==0 else '',f'{100*x:g}\\%',nn(a.selected),
                             *best([get(v,model=k).correct for k in
                             ['local','H11_100_cap','focal','lp','hybrid','cnn','cnn_plus','ratio','ratio_plus']],fmt=nn),
-                            ci(b,1,100)))
+                            estimate(b,1,100)))
         if name!='adastra': rows.append(r'\groupdivider')
     write('budgets',rows)
     depth = data('top_sensitivity')
@@ -361,7 +363,7 @@ def screens():
     for k in ['published_MC','H11_100_cap','focal','local','lp','hybrid','cnn','cnn_plus','ratio','ratio_plus']:
         s = [get(pub,model=k,depth=n) for n in [10,20]]
         rows.append(row(LABELS[k],*(f(get(equal,set=name,model=k).expected,1) for name in SETS),
-                        nn(s[0].correct),nn(s[1].correct),ci(s[1],1,100)))
+                        nn(s[0].correct),nn(s[1].correct),estimate(s[1],1,100)))
     write('published',rows)
     rows = []
     for r in pwm[pwm.model.eq('lp')].itertuples():
@@ -369,7 +371,7 @@ def screens():
         t = get(pwm,model='change',budget=r.budget)
         earlier,lp = best([v.correct,r.correct],fmt=nn)
         rows.append(row(f'{r.budget*100:g}\\%',nn(r.k),nn(v.hits),earlier,
-                       nn(r.hits),lp,ci(t,1,100)))
+                       nn(r.hits),lp,estimate(t,1,100)))
     write('pwm',rows)
 
 
@@ -405,10 +407,61 @@ def networks():
         for i in [*range(start,start+5),None]:
             key = name if i is None else name+str(i)
             a,b,c,d = [get(v,model=key,set=k) for k in ('val','both','alleledb','adastra')]
+            values=[f(a.wr),f(b.wr),f(b.nll,4),f(c.wr),f(c.nll,4),
+                    nn(b.correct),nn(c.correct),nn(d.correct)]
             rows.append(row(label if i==start else '',i if i is not None else r'\tgroup{Mean}',
-                            f(a.wr),f(b.wr),f(b.nll,4),f(c.wr),f(c.nll,4),
-                            nn(b.correct),nn(c.correct),nn(d.correct)))
+                            *[emphasize(n,i is None) for n in values]))
     write('networks',rows)
+
+
+def cross_tissue():
+    """Group counts, tissue correlation controls and two-tissue probabilities."""
+    pairs=data('read_pairs')
+    rows=[]
+    for name,label in [('test','Original'),('reserve','Additional'),('both','EN-TEx'),
+                       ('alleledb','AlleleDB')]:
+        if rows:
+            rows.append(r'\groupdivider')
+        for depth in (10,20):
+            lo,hi,gap=[get(pairs,set=name,depth=depth,group=g) for g in ['low','high','change']]
+            np.testing.assert_allclose(hi.value-lo.value,gap.value)
+            rows.append(row(label if depth==10 else '',depth,nn(lo.n),estimate(lo,1,100),nn(hi.n),
+                            estimate(hi,1,100),estimate(gap,1,100,depth==10 and name in SETS)))
+    write('read_pairs',rows)
+
+    raw=data('tissue_similarity')
+    controls=data('tissue_controls')
+    rows=[]
+    def compare(title,depth,v):
+        a,b=v.weak.median(),v.strong.median()
+        rows.append(row(title,depth,len(v),*best([a,b],fmt=f),f((v.strong-v.weak).median()),
+                        nn((v.strong>v.weak).sum())))
+    for key,label in [('spearman','Pooled counts'),('oriented','Oriented to $D$')]:
+        for depth in (10,20):
+            d=raw[raw.depth==depth]
+            v=d.pivot(index=['first','second'],columns='group',values=key).dropna()
+            compare(label if depth==10 else '',depth,v)
+        rows.append(r'\groupdivider')
+    for name,label in [('matched','Depth and direction matched'),('different','Distinct donors')]:
+        compare(label,10,controls[controls.method==name])
+    write('concordance',rows)
+
+    rec=data('tissue_recurrence')
+    rows=[]
+    for key,label in [('all','All'),('isolated','Isolated')]:
+        if rows:
+            rows.append(r'\groupdivider')
+        for depth in (10,20):
+            for n in (2,5):
+                qa=rec[(rec.group==key)&(rec.depth==depth)&(rec.minimum==n)]
+                d,v=[get(qa,metric=m) for m in ('directional','either')]
+                primary=key=='all' and n==2
+                for r in [d,v]:
+                    np.testing.assert_allclose(r.high-r.low,r.value)
+                rows.append(row(label if depth==10 and n==2 else '',depth,n,nn(d.n0),nn(d.n1),
+                                f(100*d.low,1),f(100*d.high,1),estimate(d,1,100,primary),
+                                f(100*v.low,1),f(100*v.high,1),estimate(v,1,100)))
+    write('tissue_pairs',rows)
 
 
 def main():
@@ -420,6 +473,7 @@ def main():
     uncertainty()
     biology()
     tissue_tables()
+    cross_tissue()
     placement()
     matching()
     screens()

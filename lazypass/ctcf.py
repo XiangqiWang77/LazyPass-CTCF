@@ -87,6 +87,30 @@ class CTCF:
         root = (2*g / (np.sqrt(c*c + 4*g) + c)) * scale
         return np.where(r == a, np.nan, root)
 
+    def cutoff_affinity(self, ref, alt, cutoff):
+        """Shared affinity at a target magnitude strictly between zero and |D|.
+
+        The target and focal affinities may be scalars or broadcastable arrays.
+        Evaluate the positive right side of Eq. (7) as an exponential ratio.
+        This avoids subtracting nearly equal products when cutoff approaches |D|.
+        """
+        r,a,tau = np.broadcast_arrays(*(np.asarray(x,dtype=np.longdouble)
+                                        for x in (ref,alt,cutoff)))
+        if not np.isfinite([r,a,tau]).all() or np.any(np.minimum(r,a)<0) or np.any(tau<=0):
+            raise ValueError('Expected nonnegative affinities and a positive finite cutoff')
+        b,u = np.exp(np.array([self.logB,self.logU],dtype=np.longdouble))
+        low,high = np.minimum(r,a), np.maximum(r,a)
+        scale = np.maximum(u,high)
+        b,u,low,high = b/scale,u/scale,low/scale,high/scale
+        p = (b+low)*(u+high)
+        t = b+u+low+high
+        magnitude = self.scale*np.log1p((u-b)*(high-low)/p)
+        if np.any(tau>=magnitude):
+            raise ValueError('The focal score must strictly exceed the cutoff')
+        target = p*np.expm1((magnitude-tau)/self.scale)/(-np.expm1(-tau/self.scale))
+        root = 2*target/(t+np.sqrt(t*t+4*target))
+        return np.asarray(root*scale,dtype=float)[()]
+
     def explain(self, sequence, pos, alt):
         """Find the largest flanking placement and its contribution.
 
