@@ -94,14 +94,19 @@ def counts():
             np.testing.assert_allclose(q.mean(),100*rec.value)
             labels.append(str(len(q)))
             # Horizontal jitter only, for display. No simulated read fractions.
-            shift = np.random.default_rng(714+i+2*j).uniform(-.32,.32,len(q))
-            ax.scatter(x+shift,q,s=2.25,lw=0,color=c,alpha=.34,zorder=2)
-            ax.boxplot(q,positions=[x],widths=.48,whis=(5,95),showfliers=False,
-                       patch_artist=True,showmeans=False,manage_ticks=False,
-                       boxprops=dict(facecolor='white',edgecolor=c,linewidth=.85),
-                       whiskerprops=dict(color=c,lw=.82),capprops=dict(color=c,lw=.82),
-                       medianprops=dict(color=TYPE,lw=.98),zorder=3)
-            ax.plot(x,q.mean(),marker='^' if i else 'o',ls='none',mfc=c if i else 'white',
+            shift = np.random.default_rng(714+i+2*j).uniform(-.415,-.025,len(q))
+            ax.scatter(x+shift,q,s=2.45,lw=0,color=c,alpha=.39,zorder=2)
+            mid = x+.21
+            # Supply the quantiles explicitly so the whisker ends are the
+            # percentiles, including when they fall between observations.
+            stats = dict(zip(['whislo','q1','med','q3','whishi'],
+                             np.percentile(q,[5,25,50,75,95])))
+            ax.bxp([stats],positions=[mid],widths=.33,showfliers=False,
+                   patch_artist=True,showmeans=False,manage_ticks=False,
+                   boxprops=dict(facecolor='white',edgecolor=c,linewidth=.85),
+                   whiskerprops=dict(color=c,lw=.82),capprops=dict(color=c,lw=.82),
+                   medianprops=dict(color=TYPE,lw=.98),zorder=3)
+            ax.plot(mid,q.mean(),marker='^' if i else 'o',ls='none',mfc=c if i else 'white',
                     ms=4.9,mew=.78,mec=c,zorder=5)
         xx = 358+143*(2.24*j+1.05)/4.33
         text(fig,xx,7,DATA[key],fontsize=9.45,ha='center')
@@ -174,42 +179,52 @@ def matrix():
 def attenuation():
     """Observed read fractions ordered by flank affinity, and a sign-free comparison."""
     dose, stats = data('placement_dose'), data('read_pairs')
+    assert min(dose.valid.min(),stats.valid.min())>=1981
     fig = page(176)
     panel(fig,1,7,'a')
     panel(fig,265,7,'b')
-    ax = box(fig,32,20,216,118)
+    ax = box(fig,32,20,216,104)
     baseline(ax,50)
     baseline(ax,3.5,True)
     key1 = []
     for j,name in enumerate(PANELS):
         values = dose.query('set==@name').sort_values('left')
         assert np.array_equal(values.left,[-np.inf,-4,-2,-1,0,1,2,4])
+        for mask,group in [(values.left<0, 'low'),(values.left>=0, 'high')]:
+            assert values[mask].n.sum()==get(stats,set=name,depth=10,group=group).n
         marker, color = [('s','#343434'),('D','#187876')][j]
+        # Counts line up with the two estimates inside each bin.
+        text(fig,31,144+10*j,DATA[name],ha='right',color=color,fontsize=7.65)
         for ii,r in enumerate(values.itertuples()):
+            text(fig,32+27*(ii+.5),144+10*j,str(r.n),ha='center',color=color,fontsize=7.8)
             mark(ax,ii+(j-.5)*.28,r.lo*100,r.value*100,r.hi*100,color,marker,
                  size=4.45,open_marker=(j==0))
         key1.append(symbol(color,marker,DATA[name],j==0))
     ax.set(xlim=(-.5,7.5),ylim=(30,91),yticks=[30,40,50,60,70,80,90],
            xticks=np.arange(.5,7),xticklabels=['1/16','1/4','1/2','1','2','4','16'],
-           ylabel='Mean favored allele reads (%)',xlabel=r'Flank affinity bins, $F/F_{1/2}$')
+           ylabel='Mean favored read share (%)')
+    text(fig,140,167,r'Flank affinity bins, $F/F_{1/2}$',ha='center',fontsize=9.)
     ax.tick_params(axis='x',length=4.0,pad=3.)
     minor(ax,None,2)
     legend(fig,key1,140,7,fontsize=8.5)
-    ax = box(fig,301,20,197,118)
+    ax = box(fig,301,20,197,104)
+    for i,(sym,c) in enumerate([(r'$F<F_{1/2}$',LOW),(r'$F\geq F_{1/2}$',HIGH)]):
+        text(fig,301,144+10*i,sym,color=c,ha='right',fontsize=7.75)
     for j,k in enumerate(['test','reserve','both','alleledb']):
         for i,(name,c,m) in enumerate([('low',LOW,'o'), ('high',HIGH,'^')]):
             r = get(stats,set=k,depth=10,group=name)
+            text(fig,301+(j+.5)*197/4,144+10*i,str(r.n),ha='center',color=c,fontsize=7.8)
             mark(ax,j+(i-.5)*.32,100*r.lo,100*r.value,100*r.hi,c,m,
                  open_marker=(i==0),size=5.)
     ax.set(xlim=(-.5,3.5),ylim=(20,52),xticks=range(4),
            xticklabels=['Original','Additional','Pooled','AlleleDB'],
-           yticks=[20,25,30,35,40,45,50],ylabel='Two reads with different alleles (%)')
+           yticks=[20,25,30,35,40,45,50],ylabel='Both alleles in two reads (%)')
     ax.tick_params(axis='x',length=0)
     minor(ax,None,2)
     ax.axvline(2.5,color=RULE,ls=(0,(3,3)),lw=.65)
-    ax.plot([-.4,-.4,2.4,2.4],[-.125,-.15,-.15,-.125],transform=ax.get_xaxis_transform(),
+    ax.plot([-.4,-.4,2.4,2.4],[-.326,-.347,-.347,-.326],transform=ax.get_xaxis_transform(),
             lw=.55,color='black',clip_on=False)
-    text(fig,375,166,'EN-TEx',ha='center',fontsize=8.6)
+    text(fig,375,168,'EN-TEx',ha='center',fontsize=8.6)
     legend(fig, threshold_key(),400,7,fontsize=8.6)
     save(fig,'attenuation')
 
@@ -245,7 +260,7 @@ def transfer():
         c = ['#343434','#187876'][j]
         ax.scatter(v.low,v.high,s=v.pairs*10,marker=['s','D'][j],fc='none' if not j else c,ec=c,lw=.62,alpha=.85,zorder=3)
         ax.set(xlim=(-7,107),ylim=(-7,107),xticks=range(0,101,25),yticks=range(0,101,25),
-               xlabel='Below threshold (%)',ylabel='One sufficient match (%)' if not j else '')
+               xlabel='Read share, low $F$ (%)',ylabel='Read share, one match (%)' if not j else '')
         minor(ax)
     save(fig,'transfer')
 
@@ -389,8 +404,8 @@ def flanks():
         h = df[df['set']==key].sort_values('first')
         mid = (h['first']+h['last']+1)/2
         val = 100*h.sufficient/h.n
-        ax.bar(mid+(j-.5)*4.3,val,width=4.25,color=[ICE,RUST][j],lw=.52,
-               edgecolor=[NAVY,BROWN][j],label=DATA[key])
+        ax.bar(mid+(j-.5)*4.3,val,width=4.25,color=['white','#187876'][j],lw=.6,
+               edgecolor=['#343434','#11605E'][j],label=DATA[key])
     ax.set(xlim=(8,103),ylim=(0,22),xticks=np.arange(10,101,10),
            xlabel='Distance to strongest match (bp)',yticks=[0,5,10,15,20],
            ylabel='Variants (%)')
