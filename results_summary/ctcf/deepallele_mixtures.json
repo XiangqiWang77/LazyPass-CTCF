@@ -1,0 +1,10 @@
+{
+  "ratio_plus": {
+    "lp": 0.5,
+    "ratio": 0.5
+  },
+  "diff_plus": {
+    "lp": 0.5,
+    "diff": 0.5
+  }
+}

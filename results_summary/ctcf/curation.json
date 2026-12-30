@@ -1,0 +1,31 @@
+{
+  "n_entex_ge10": 81618,
+  "reproduced": 36000,
+  "test_pool": 10038,
+  "unused": 5618,
+  "reserve": 5618,
+  "test_distinct_positions": 10032,
+  "nonoverlap_reserve": 3722,
+  "alleledb": {
+    "accessible_rows": 58255,
+    "called_rows": 2481,
+    "donors": 6,
+    "unique_donor_snvs": 58238,
+    "hg19_unique": 46638,
+    "ge10": 46222,
+    "single_samechr": 46134,
+    "biallelic": 46134,
+    "hg38_verified": 45950,
+    "no_overlap_fit": 32286,
+    "no_overlap_all": 29261,
+    "published_calls": 1316,
+    "conflicting_calls": 2
+  },
+  "splits": {
+    "alleledb": 29261,
+    "train": 28398,
+    "reserve": 5618,
+    "test": 4420,
+    "val": 3182
+  }
+}

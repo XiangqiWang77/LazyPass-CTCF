@@ -1,0 +1,8 @@
+{
+  "n": 128,
+  "repeats": 7,
+  "seed": 719,
+  "platform": "x86_64",
+  "compiler": "cc (GCC) 13.3.0",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8562Y+"
+}

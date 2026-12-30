@@ -1,0 +1,22 @@
+{
+  "hybrid": {
+    "lp": 0.5,
+    "ref": 0.5
+  },
+  "pair_plus": {
+    "lp": 0.5,
+    "paired": 0.5
+  },
+  "ref_odd_plus": {
+    "lp": 0.5,
+    "ref_odd": 0.5
+  },
+  "paired_odd_plus": {
+    "lp": 0.5,
+    "paired_odd": 0.5
+  },
+  "cnn_plus": {
+    "lp": 0.5,
+    "cnn": 0.5
+  }
+}
