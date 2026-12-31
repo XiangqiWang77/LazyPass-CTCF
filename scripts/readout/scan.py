@@ -69,12 +69,10 @@ def scans(scanner,d,batch):
     np.savez(CACHE/'maps.npz',index=index,maps=z,center_error=err,signature=sign_inputs(d))
 
 
-def speed(scanner,d,batch,n):
-    """Whole-window wall time with synchronized outputs, choosing test windows by seed."""
+def paired_map(scanner,batch):
+    """Build a dense paired encoder scorer with the fit and indices resident on GPU."""
     with np.load(CACHE/'extended.npz') as z:
         w,b = parameters(z['paired_w'],z['paired_b'])
-    ii = np.random.default_rng(719).choice(np.flatnonzero(d.split.isin(('test','reserve'))),n,False)
-    x = ids(scanner.tok,d.seq_ref.iloc[ii].to_list())
     positions = torch.arange(510,device='cuda').repeat_interleave(3)
     row = torch.arange(len(positions),device='cuda')
     def direct(xt):
@@ -92,6 +90,14 @@ def speed(scanner,d,batch,n):
         out = torch.zeros(510,4,device='cuda')
         out[positions,sub] = (inputs@w+b)[row,idx]
         return out
+    return direct
+
+
+def speed(scanner,d,batch,n):
+    """Whole-window wall time with synchronized outputs, choosing test windows by seed."""
+    ii = np.random.default_rng(719).choice(np.flatnonzero(d.split.isin(('test','reserve'))),n,False)
+    x = ids(scanner.tok,d.seq_ref.iloc[ii].to_list())
+    direct = paired_map(scanner,batch)
     for _ in range(3):
         scanner.dense(x[:1])
     direct(x[:1])

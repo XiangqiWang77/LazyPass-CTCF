@@ -299,6 +299,327 @@ def implementation():
     print('Independent ridge solve, both strands and 1,530 synthetic substitutions checked')
 
 
+def conditioned():
+    """Check the fixed features, all ridge selections and the score on each strand."""
+    from lazypass.context import CTContext, FILE
+    head=CTContext.load()
+    config=json.loads(FILE.read_text())
+    require(len(head.weight)+len(head.bias)==540,'CTCF degrees of freedom')
+    group=defaultdict(list)
+    for r in rows('context_validation'):
+        group[r['model']].append(r)
+    require(len(group)==8,'CTCF designs')
+    for name,entries in group.items():
+        np.testing.assert_allclose([float(t['penalty']) for t in entries],PENALTIES,rtol=1e-9)
+        best=min(entries,key=lambda t:float(t['mse']))
+        require([best]==[t for t in entries if int(t['selected'])],name)
+        if name=='context':
+            close(best['penalty'],config['penalty'],'Chosen penalty')
+            require(int(best['width'])==len(head.weight),name)
+    audit=rows('context_equations')[0]
+    require(int(audit['n'])==31580 and int(audit['n_fit'])==28398,'Equation sample')
+    require(float(audit['score_error'])<1e-7 and float(audit['residual'])<1e-8,'Ridge solve')
+    direct,=rows('context_direct')
+    require(int(direct['rank'])==540 and int(direct['fit'])==int(audit['n_fit'])
+            and int(direct['n'])==int(audit['n']),'Weighted least-squares rows')
+    require(0<=float(direct['rms_error'])<=float(direct['max_error'])<1e-7,
+            'Independent singular value decomposition')
+    rng=np.random.default_rng(51)
+    seq=''.join(rng.choice(BASES,510))
+    feature=summarize(rng.standard_normal((510,512)))
+    score=head.scan(seq,feature)
+    rc=''.join(RC_BASE[b] for b in seq[::-1])
+    mate=head.scan(rc,flip_features(feature[::-1]))
+    np.testing.assert_allclose(score,mate[::-1,::-1],atol=2e-11,rtol=0)
+    np.testing.assert_array_equal(score[np.arange(510),[BASES.index(s) for s in seq]],0)
+    print('CTCF features, six offsets, 534 slopes, eight validation paths and strand symmetry checked')
+
+
+def check_scores(stem, metrics, contrasts):
+    """Regenerate the weighted estimates and check each average predictor."""
+    result={}
+    groups=defaultdict(dict)
+    for r in rows('context_'+stem+'moments'):
+        dest=groups[r['panel'],r['model']]
+        require(r['pair'] not in dest,'Duplicate group')
+        dest[r['pair']]=r
+    means={'neural_pair':('cnn','deep'),'fixed_cnn':('fixed','cnn'),
+           'plus_cnn':('context','cnn'),'plus_deep':('context','deep'),'fixed_deep':('fixed','deep')}
+    # Both the sum of scores and its mixed moment with y are linear.
+    for (p,m),values in groups.items():
+        if m in means:
+            a,b=means[m]
+            for pair,r in values.items():
+                for k in ('sum_z','sum_yz'):
+                    avg=(float(groups[p,a][pair][k])+float(groups[p,b][pair][k]))/2
+                    close(avg,r[k],(p,m,pair,k))
+    for r in rows('context_'+metrics):
+        key=r['panel'],r['model']
+        parts=list(groups.pop(key).values())
+        require(len(parts)==6,key)
+        q=[dict(p,n=p['sum_n']) for p in parts]
+        n,wr,mse=recalculate(q)
+        require(n==int(r['n']),key)
+        close(wr,r['wr'],key)
+        close(mse,r['mse'],key)
+        result[key]=wr,mse
+    require(not groups,'Incomplete moment accounting')
+    for source in contrasts:
+        for v in rows('context_'+source):
+            a=result[v['panel'],v['model']]
+            b=result[v['panel'],v['against']]
+            close(a[0]-b[0],v['delta'],source)
+            close(a[1]-b[1],v['loss_delta'],source)
+    return result
+
+
+def primary_moments():
+    result=check_scores('','accuracy',('differences','mixtures'))
+    for t in rows('context_pretraining'):
+        q=[float(x['wr']) for x in rows('context_seeds') if x['panel']==t['panel']]
+        require(len(q)==5,'Random feature fits')
+        close(np.mean(q),t['random_mean'],'Mean of random starts')
+        z=result[t['panel'],'context'][0]
+        close(z-np.mean(q),t['gap'],'Pretraining difference')
+        close(z-result[t['panel'],'fixed'][0],t['gap_fixed'],'Sequence control')
+    for name in ('both','replicate','additional','alleledb'):
+        print(name,', '.join(f'{m} {result[name,m][0]:.5f}' for m in
+                              ['tied','fixed','context','refcnn','cnn','deep','plus_cnn']))
+    networks=defaultdict(dict)
+    for n in rows('context_networks'):
+        networks[n['stage'],n['panel'],n['model']][n['fit']]=n
+    for (stage,panel,model),fits in networks.items():
+        require(len(fits)==7,(stage,panel,model))
+        name=model
+        if stage=='repeat' and panel in ('both','alleledb') and model in ('cnn','deep'):
+            name=model+'_repeat'
+        for i,k in enumerate(('wr','mse')):
+            close(np.mean([float(v[k]) for j,v in fits.items() if j.isdigit()]),fits['mean'][k],name)
+            close(fits['ensemble'][k],result[panel,name][i],name)
+    return result
+
+
+def new_moments():
+    result=primary_moments()
+    large=check_scores('size_','size',('size_changes',))
+    require(len(large)==13 and all(p=='expanded' for p,m in large),'Training-size controls')
+    for model in ('context','fixed','tied','refcnn','cnn','deep','plus_cnn'):
+        require(('expanded',model) in large,model)
+    group=rows('context_size_networks')
+    require(len(group)==21,'Expanded network fits')
+    for model in ('cnn','deep','refcnn'):
+        fits={r['fit']:r for r in group if r['model']==model}
+        require(len(fits)==7 and sum(k.isdigit() for k in fits)==5,model)
+        for i,k in enumerate(('wr','mse')):
+            close(np.mean([float(v[k]) for j,v in fits.items() if j.isdigit()]),fits['mean'][k],model)
+            close(fits['ensemble'][k],large['expanded',model][i],model)
+    print(f'{len(result)+len(large)} model and panel combinations checked from six groups of moments each')
+
+
+def head_checks():
+    paths = defaultdict(list)
+    for row in rows('context_head_path'):
+        paths[row['size'],row['scaling'],int(row['seed'])].append(row)
+    fits = rows('context_head_fit')
+    require(len(fits)==4, 'Two training sizes and two feature scales')
+    for size,n in (('primary',28398),('expanded',64349)):
+        group = [v for v in fits if v['size']==size]
+        require({v['scaling'] for v in group}=={'original','standardized'},size)
+        best = min(group,key=lambda r:float(r['val_mse']))
+        for v in group:
+            require(int(v['selected'])==int(v==best),'Network scale by validation')
+            require(int(v['parameters'])==541*64+65 and int(v['ntrain'])==n
+                    and int(v['nval'])==3182, 'Nonlinear layer dimensions')
+            minima = []
+            for seed in range(42,47):
+                track = paths.pop((size,v['scaling'],seed))
+                require([int(u['epoch']) for u in track]==list(range(1,51)),'All validation epochs')
+                idx = int(np.argmin([float(u['val_mse']) for u in track]))
+                require([i for i,u in enumerate(track) if int(u['best_epoch'])]==[idx], 'Best epoch')
+                minima.append(float(track[idx]['val_mse']))
+            require(float(v['val_mse'])<=np.mean(minima)+1.e-9, 'MSE for the average prediction')
+    require(not paths,'Unused validation series')
+    result = check_scores('head_','head_scores',('head_changes',))
+    ref = {(u['panel'],u['model']):u for name in ('context_accuracy','context_size')
+           for u in rows(name)}
+    parts = {(r['panel'],r['pair'],r['model']):r for r in rows('context_head_moments')}
+    require(len(result)==5*7 and len(parts)==5*7*6,'Nonlinear controls')
+    for p in ('both','replicate','additional','alleledb','expanded'):
+        for k,j in [('wr',0),('mse',1)]:
+            close(result[p,'context'][j],ref[p,'context'][k],(p,k,'same design'))
+        for pair in SNV_CLASSES[:6]:
+            for k in ('sum_z','sum_yz'):
+                avg=np.mean([float(parts[p,pair,'nonlinear'+str(s)][k]) for s in range(42,47)])
+                close(avg,parts[p,pair,'nonlinear'][k],(p,pair,k))
+    ranks=rows('context_head_ranking')
+    require(len(ranks)==20,'Five review budgets in four panels')
+    for r in ranks:
+        require(r['model']=='nonlinear','Matched last layer')
+        close(float(r['cases'])/int(r['budget']),r['precision'],r['panel'])
+        close(float(r['cases'])/int(r['total']),r['recall'],r['panel'])
+    pooled,=[r for r in rows('context_head_recurrence') if r['target']=='pooled']
+    same,=[r for r in ranks if r['panel']=='both' and float(r['fraction'])==.01]
+    for k in ('cases','precision','recall','ap','precision_se'):
+        close(pooled[k],same[k],k)
+    print('Nonlinear layer checked across both sample sizes, 20 validation curves and five comparisons')
+
+
+def new_biology():
+    for panel in ('both','replicate','additional','alleledb'):
+        a=[r for r in rows('context_direction') if r['panel']==panel]
+        b=[r for r in rows('context_lengths') if r['panel']==panel]
+        j=[r for r in rows('context_joint') if r['panel']==panel]
+        n=sum(int(r['n']) for r in a)
+        neg=sum(int(r['negative']) for r in a)
+        require(len(a)==7 and len(b)==8 and len(j)==6,panel)
+        require(sum(int(t['n']) for t in j)==sum(int(t['n']) for t in b)==n,panel)
+        require(sum(int(t['negative']) for t in j)==neg,panel)
+        require(sum(int(t['long']) for t in a)==sum(int(t['n']) for t in b if int(t['level'])>=5),panel)
+        lists=[r for r in rows('context_lists') if r['panel']==panel]
+        for m in ('tied','motif','context'):
+            shortlist=[r for r in lists if int(r[m])]
+            k=ceil(n*.01)
+            require(sum(int(r['n']) for r in shortlist)==k,panel)
+            hits=sum(int(r['cases']) for r in shortlist)
+            r,=[r for r in rows('context_ranking') if r['panel']==panel and
+                r['model']==m and float(r['fraction'])==.01]
+            close(hits,r['cases'],m)
+            close(hits/k,r['precision'],m)
+            close(hits/neg,r['recall'],m)
+            check,=[v for v in rows('context_yield') if v['model']==m and
+                    v['panel']==panel and int(v['budget'])==200]
+            result,=[v for v in rows('context_200') if v['model']==m and v['panel']==panel]
+            close(check['cases'],result['hits'],m)
+    for r in rows('context_recurrence')+rows('context_head_recurrence'):
+        close(float(r['cases'])/int(r['k']),r['precision'],r['model'])
+        close(float(r['cases'])/int(r['events']),r['recall'],r['model'])
+    for metric,n in [('motif',19),('gap',21)]:
+        a=rows('context_'+metric+'_profile')
+        require(len(a)==n*4,metric)
+        totals=defaultdict(int)
+        for r in a:
+            totals[r['position']]+=int(r['reference_count'])
+        require(len(totals)==n and len(set(totals.values()))==1,metric)
+        for r in a:
+            require(totals[r['position']]==int(r['reference_count'])+int(r['valid']),metric)
+    m=rows('context_map_check')[0]
+    require(int(m['scores'])==10038*1530 and float(m['agreement'])>.999,'Map study')
+    a=rows('context_timing')
+    require(len(a)==32,'Timed maps')
+    for v in a:
+        require(int(v['length'])==510 and int(v['batch'])==128,'Map size')
+        close(float(v['paired_ms'])/float(v['context_ms']),v['ratio'],'Latency ratio')
+    grid=rows('context_positions')
+    paired={(x['design'],x['position']):x for x in rows('positions')}
+    require(len(grid)==len(paired)==15,'Position experiments')
+    for r in grid:
+        p=r['design'],r['position']
+        old=paired.pop(p)
+        require(all(r[k]==old[k] for k in ['n','windows','multi','variants_shared']),p)
+        require(int(r['windows'])-int(r['multi'])+int(r['variants_shared'])==int(r['n']),p)
+        if p==('shift','255'):
+            close(r['agreement'],1.,p)
+            close(r['mae'],0.,p)
+    print('Direction, run lengths, budgets, recurrence, sequence profiles, tiling and timing checked')
+
+
+def map_preferences():
+    """Relate the displayed H11 profile to the three edits at every aligned placement."""
+    from lazypass.context import CTContext
+    matrix=CTContext.load().matrices['H11']
+    mass=np.exp(matrix-matrix.max(1,keepdims=True))
+    freq=mass/mass.sum(1,keepdims=True)
+    info=2+(freq*np.log2(freq)).sum(1)
+    stats=rows('context_motif_profile')
+    means=np.full((19,4),np.nan)
+    for r in stats:
+        require(int(r['valid'])>0 and 4*int(r['n'])-int(r['unique']) in range(4),'Motif sample')
+        means[int(r['position'])-1,BASES.index(r['base'])]=float(r['mean'])
+    require(np.isfinite(means).all(),'All motif replacements')
+    same=(means.argmax(axis=1)==matrix.argmax(axis=1)).sum()
+    selective=np.sort(np.argsort(-info)[:3])+1
+    wide=np.sort(np.argsort(-np.ptp(means,axis=1))[:3])+1
+    np.testing.assert_array_equal(selective,wide)
+    require(same==18 and selective.tolist()==[5,10,13],'Preferred bases')
+    rank={r['statistic']:r for r in rows('context_gap_rank')}
+    close(float(rank['C']['mean'])-float(rank['others']['mean']),rank['gap']['mean'],'Gap mean')
+    print(f'{same}/19 preferred bases recovered. Largest score ranges at {list(map(int,wide))}')
+
+
+def direction_checks():
+    panels=('both','replicate','additional','alleledb')
+    a={(r['panel'],r['group'],r['model']):r for r in rows('context_alternatives')}
+    require(len(a)==48,'Four panels and four sets per panel')
+    for r in rows('context_alternative_changes'):
+        key=r['panel'],r['group']
+        c=a[key+(r['model'],)]
+        d=a[key+(r['against'],)]
+        close(float(c['wr'])-float(d['wr']),r['delta'],key)
+        close(float(c['mse'])-float(d['mse']),r['loss_delta'],key)
+    for r in rows('context_accuracy'):
+        if r['panel'] in panels and r['model']=='context':
+            check=a[r['panel'],'all','context']
+            for item in ['wr','mse']:
+                close(check[item],r[item],item)
+    tissue=rows('context_tissue_direction')
+    require(len(tissue)==24,'Tissue subsets')
+    tally={}
+    for r in tissue:
+        n=int(r['n'])
+        key=r['panel'],int(r['minimum']),r['group'],r['direction']
+        require(int(r['agree'])+int(r['tied'])+int(r['opposite'])==n,key)
+        close(int(r['agree'])/n,r['fraction'],key)
+        tally[key]=n
+    for p in panels[:3]:
+        for vote in ['gain','loss']:
+            for k in [2,5]:
+                require(tally[p,k,'all',vote]>=tally[p,k,'short',vote],(p,k,vote))
+            for part in ['all','short']:
+                require(tally[p,2,part,vote]>=tally[p,5,part,vote],(p,part,vote))
+    events=defaultdict(int)
+    for r in rows('context_joint'):
+        p=r['panel']
+        events[p,'positive']+=int(r['positive'])
+        events[p,'magnitude']+=int(r['positive'])+int(r['negative'])
+    tail=rows('context_tails')+rows('context_head_tails')
+    require(len(tail)==72,'Both tail checks for every model and panel')
+    per={(r['panel'],r['task'],r['model']):r for r in tail}
+    for r in tail:
+        key=r['panel'],r['task']
+        ref=per[key+('context',)]
+        hits,k=float(r['cases']),int(r['budget'])
+        require(0<=float(r['directional'])<=hits<=k and k==ceil(.01*int(r['n'])),key)
+        close(events[key],r['total'],key)
+        close(hits/k,r['precision'],key)
+        close(hits/events[key],r['recall'],key)
+        close(float(ref['precision'])-float(r['precision']),r['delta'],key)
+    print('Alternate identities, tissue-level votes and both tails checked')
+
+
+def matched_checks():
+    data=rows('context_matched')
+    require(len(data)==36,'Matched data by assay, analysis group and set')
+    tab={(r['panel'],r['assay'],r['group']):r for r in data}
+    for key,r in tab.items():
+        n,pairs=int(r['n']),int(r['pairs'])
+        require(0<n<=pairs and 0<int(r['blocks'])<=n,key)
+        for c in ('ctcf','control'):
+            close(float(r['sum_'+c])/n,r[c],key)
+            require(0<=float(r[c])<=1 and float(r[c+'_se'])>=0,key)
+        close(float(r['ctcf'])-float(r['control']),r['delta'],key)
+    for panel in ('both','replicate','additional'):
+        for assay in ('ATAC','DNase'):
+            for tag in ('n','pairs','sum_ctcf','sum_control'):
+                gain,loss,both=[float(tab[panel,assay,k][tag]) for k in ('gain','loss','motif')]
+                close(gain+loss,both,(panel,assay,tag))
+            require(int(tab[panel,assay,'long']['n'])>=int(tab[panel,assay,'long_weak']['n']),
+                    'Long-run exclusion')
+            n=sum(int(tab[panel,assay,g]['n']) for g in ('motif','long','other'))
+            all_sites=sum(int(x['n']) for x in rows('context_joint') if x['panel']==panel)
+            require(n<=all_sites,'Matched subset')
+    print('Matched CTCF percentages, orientation groups and paired differences checked')
+
+
 def main():
     implementation()
     selection()
@@ -309,6 +630,13 @@ def main():
     pretraining()
     initialization_lists()
     timing()
+    conditioned()
+    new_moments()
+    head_checks()
+    new_biology()
+    map_preferences()
+    direction_checks()
+    matched_checks()
     print('All readout checks passed')
 
 

@@ -158,6 +158,9 @@ def test_tile_coverage_and_nearest_center(n):
     assert (assignment>=0).all()
     nearest = np.min([abs(pos-start-254.5) for start,_,_ in windows],axis=0)
     np.testing.assert_array_equal(abs(pos-assignment-254.5),nearest)
+    # Interior positions retain at least 127 flanking bases in their assigned tile.
+    offset = (pos-assignment)[127:-127]
+    assert np.all((offset>=127)&(offset<=382))
 
 
 def test_fasta_format_and_tsv_agree_with_direct_scores(tmp_path):

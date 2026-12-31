@@ -1,7 +1,6 @@
 """Reference-favoring tails, evaluated at fixed budgets with fractional ties."""
 from __future__ import annotations
 import numpy as np
-from .biology import pools
 from .metrics import dump
 
 BUDGETS=(.005,.01,.02,.05,.1)
@@ -26,6 +25,7 @@ def rank_stats(score,hit,other):
 
 
 def main():
+    from .biology import pools
     rates,distributions=[],[]
     for tag,t in pools(True):
         if tag=='train':continue

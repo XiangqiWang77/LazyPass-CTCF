@@ -24,7 +24,7 @@ WIDTH = 178*72/25.4
 # warm values the second. Comparable plots use the same pair throughout.
 INK, NAVY, BLUE, CYAN, ICE = '#0B2A3A', '#1E4B6B', '#3180A8', '#6EC1D8', '#B7E3F1'
 GOLD, AMBER, ORANGE, RUST, BROWN = '#F7C948', '#F59E2C', '#E36A1C', '#D35B1D', '#8C3A1A'
-TYPE, SECONDARY, GREY, RULE, PALE = INK, '#3E5F7A', '#3E5F7A', '#8EA1B3', '#E6F5FB'
+TYPE, SECONDARY, GREY, RULE, PALE = '#151B20', '#3E5F7A', '#3E5F7A', '#8EA1B3', '#E6F5FB'
 DIVERGE = LinearSegmentedColormap.from_list(
     'change', [NAVY, BLUE, ICE, 'white', GOLD, ORANGE, BROWN], 257)
 DATA = {'both':'EN-TEx', 'alleledb':'AlleleDB', 'adastra':'ADASTRA'}
@@ -32,22 +32,22 @@ FC = dict(both=BLUE, alleledb=RUST, adastra=NAVY)
 AA = 'ACGT'
 BASE = dict(A=BLUE, C=NAVY, G=AMBER, T=BROWN)
 
-# STIX is distributed with Matplotlib. The same face can be embedded on
-# Linux, macOS and Windows without relying on a local Times installation.
+# Origin-style boxed axes, inward ticks, high-contrast lettering and open white fields.
+# DejaVu Sans ships with Matplotlib, so the PDF and raster export use the same metrics.
 mpl.rcParams.update({
-    'font.family':'STIXGeneral', 'font.size':8.5, 'font.weight':'normal',
-    'mathtext.fontset':'stix', 'pdf.fonttype':42, 'ps.fonttype':42,
+    'font.family':'DejaVu Sans', 'font.size':8.05, 'font.weight':'normal',
+    'mathtext.fontset':'dejavusans', 'pdf.fonttype':42, 'ps.fonttype':42,
     'pdf.compression':8, 'text.color':TYPE, 'axes.labelcolor':TYPE,
-    'axes.spines.top':True, 'axes.spines.right':True, 'axes.linewidth':.72,
-    'axes.edgecolor':INK,'axes.labelsize':9.,'axes.labelpad':2.2,
-    'axes.titleweight':'normal', 'axes.titlesize':9.1, 'axes.titlepad':4,
+    'axes.spines.top':True, 'axes.spines.right':True, 'axes.linewidth':.92,
+    'axes.edgecolor':TYPE,'axes.labelsize':8.35,'axes.labelweight':'bold','axes.labelpad':2.6,
+    'axes.titleweight':'bold', 'axes.titlesize':9.1, 'axes.titlepad':4,
     'xtick.top':True,'ytick.right':True,'xtick.direction':'in','ytick.direction':'in',
-    'xtick.labelsize':8.05,'ytick.labelsize':8.05,'xtick.major.pad':2.8,'ytick.major.pad':2.8,
-    'xtick.major.size':3.35,'ytick.major.size':3.35,'xtick.major.width':.66,'ytick.major.width':.66,
-    'xtick.color':INK,'ytick.color':INK,'xtick.minor.visible':False,'ytick.minor.visible':False,
+    'xtick.labelsize':7.55,'ytick.labelsize':7.55,'xtick.major.pad':2.8,'ytick.major.pad':2.8,
+    'xtick.major.size':3.1,'ytick.major.size':3.1,'xtick.major.width':.84,'ytick.major.width':.84,
+    'xtick.color':TYPE,'ytick.color':TYPE,'xtick.minor.visible':False,'ytick.minor.visible':False,
     'xtick.minor.size':1.85,'ytick.minor.size':1.85,'xtick.minor.width':.52,'ytick.minor.width':.52,
-    'lines.solid_capstyle':'round','lines.linewidth':1.,'lines.markersize':3.8,
-    'legend.frameon':False,'legend.fontsize':8.0,'legend.handlelength':1.9,
+    'lines.solid_capstyle':'round','lines.linewidth':1.3,'lines.markersize':3.8,
+    'legend.frameon':False,'legend.fontsize':8.0,'legend.handlelength':1.65,
     'legend.handletextpad':.5,'legend.columnspacing':1.4,'legend.borderaxespad':.2,
     'legend.borderpad':.2,'legend.labelspacing':.27,
     'figure.facecolor':'white','savefig.facecolor':'white',
@@ -90,7 +90,7 @@ def text(fig,x,y,t,**kw):
 
 
 def panel(fig,x,y,letter):
-    text(fig,x,max(y,9.6),'('+letter+')',fontsize=11.2,fontweight='bold',color=INK)
+    text(fig,x,max(y,9.6),letter.upper(),fontsize=11.1,fontweight='bold',color=TYPE)
 
 
 def baseline(ax,val=0.,vertical=False):

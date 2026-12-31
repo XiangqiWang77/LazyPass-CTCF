@@ -60,7 +60,7 @@ def alternatives():
     dump(rank,'alternative_rank')
 
 
-def gaps(d,x,z):
+def gaps(d,x,z,prefix=''):
     """Find potential long C/G runs independent of the observed variant and scores.
 
     Require at least two identical bases on both sides of an interruption
@@ -99,7 +99,7 @@ def gaps(d,x,z):
     for key,a in [('C',alt),('others',other),('gap',alt-other),('lowest',lowest)]:
         rank.append(dict(statistic=key,n=len(q),blocks=blocks.size,**summary(
                                 blocks.total(a)/blocks.m,'mean')))
-    dump(rank,'gap_rank')
+    dump(rank,prefix+'gap_rank')
     profile=[]
     for k in range(21):
         count=np.bincount(ref[:,k],minlength=4)
@@ -111,7 +111,7 @@ def gaps(d,x,z):
                             median=np.median(score) if len(score) else np.nan,
                             lower=np.quantile(score,.25) if len(score) else np.nan,
                             upper=np.quantile(score,.75) if len(score) else np.nan))
-    dump(profile,'gap_profile')
+    dump(profile,prefix+'gap_profile')
 
 
 def maps():

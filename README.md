@@ -1,8 +1,10 @@
 # LazyPass for CTCF ChIP-seq
 
-A frozen genome language model encodes the reference DNA once. LazyPass fits a linear output for each directed base substitution by weighted ridge regression. The score predicts the natural log of the alternate-to-reference read ratio. Negative scores favor the reference.
+LazyPass predicts the natural log of the alternate-to-reference read ratio in CTCF ChIP-seq. A negative score favors reference reads. A frozen genome language model reads each reference window once. A weighted ridge regression fits the entire output layer.
 
-[Final layer](lazypass/readout.py) · [Trained weights](results_summary/readout/coefficients.json) · [Aggregate results](results_summary/readout/) · [Reproduction guide](scripts/readout/README.md)
+The original model assigns different weights to each substitution. **LazyPass-CTCF** gives that layer two more measurements of a proposed change. Does it strengthen or weaken a CTCF motif? How many identical bases will occur in a row after the edit? Two projections of the frozen sequence vector adjust the responses to these measurements.
+
+[CTCF layer](lazypass/context.py) · [CTCF weights and motifs](results_summary/readout/context.json) · [Original weights](results_summary/readout/coefficients.json) · [Results](results_summary/readout/) · [Reproduction guide](scripts/readout/README.md)
 
 ## Verify the results on a CPU
 
@@ -11,29 +13,43 @@ Run from the repository root with Python 3.11 and NumPy. The verification and fo
 ```bash
 python -m pip install numpy
 python -m scripts.readout.verify
-python -m scripts.readout.score --synthetic --out predictions.tsv
+python -m scripts.readout.score --context --annotate --synthetic --out predictions.tsv
 ```
 
-The verifier reconstructs weighted correlations and mean squared errors from [six sums per group](results_summary/readout/moments.csv). It checks validation penalties, ranking counts, model comparisons, timing ratios, a separate linear solve and both DNA strands. The format check creates 1,530 rows using generated features. The [scoring guide](scripts/readout/README.md#score-a-sequence) covers real reference DNA with a local Caduceus-PS checkpoint or feature file.
+The verifier reconstructs weighted correlations and mean squared errors from [six sums per group](results_summary/readout/context_moments.csv). It checks validation penalties, ranking counts, model comparisons, timing ratios, a separate linear solve and both DNA strands. The format check creates 1,530 rows using generated features. The optional `--annotate` flag appends the H11 motif change and both run lengths to each prediction. The [scoring guide](scripts/readout/README.md#score-a-sequence) covers real reference DNA with a local Caduceus-PS checkpoint or feature file.
 
-## What changes when the last layer knows the alternate base?
+## What changed in prediction?
 
-The common test set has 4,420 variants on chromosomes 10, 20, 21 and 22. All three designs allow a separate intercept per substitution. The entries are weighted correlations with measured log ratios. Each fit selects its penalty on chromosomes 8 and 9.
+The primary test uses 10,038 SNVs on chromosomes 10, 20, 21 and 22. Each entry is a depth-weighted Pearson correlation with measured log ratios. All methods use the same training and validation variants. The AlleleDB column transfers the EN-TEx fits to 29,261 other sites.
 
-| Frozen encoder | One shared slope | Slope by reference base | Slope by substitution |
-|---|---:|---:|---:|
-| Caduceus-PS | 0.049 | 0.086 | **0.154** |
-| Caduceus-PH | 0.067 | 0.100 | **0.156** |
-| HyenaDNA | 0.070 | 0.089 | **0.128** |
-| NT-v2 | 0.089 | 0.107 | **0.173** |
-| DNABERT-2 | 0.040 | 0.059 | **0.077** |
-| Evo 2 | 0.054 | 0.055 | **0.064** |
+| Predictor | EN-TEx | AlleleDB |
+|---|---:|---:|
+| Original LazyPass | 0.175 | 0.028 |
+| H11 motif | 0.222 | 0.270 |
+| Motifs and run lengths | 0.311 | 0.282 |
+| Reference CNN, five fits | 0.237 | 0.067 |
+| Nonlinear layer, five fits | 0.316 | 0.284 |
+| **LazyPass-CTCF** | **0.321** | **0.281** |
+| Both alleles encoded by the frozen model | 0.185 | 0.023 |
+| DeepAllele, five fits | 0.281 | 0.324 |
+| Paired CNN, five fits | 0.327 | 0.269 |
+| Mean of paired CNN and DeepAllele | 0.337 | 0.318 |
+| Mean of the 22-term ridge and DeepAllele | 0.333 | 0.322 |
+| Mean of the 22-term ridge and the paired CNN | 0.339 | 0.296 |
+| Mean of LazyPass-CTCF and DeepAllele | 0.337 | 0.319 |
+| Mean of LazyPass-CTCF and paired CNN | 0.343 | 0.296 |
 
-The [full comparison](results_summary/readout/encoders.csv) includes standard errors and paired encoding. For dense scans we use the strand symmetry of Caduceus-PS. Six fitted readouts expand into 12 directed substitutions. On the full 10,038-variant EN-TEx test set the resulting weighted correlation is **0.175**. With [five random initializations of the same frozen architecture](results_summary/readout/pretraining.csv), the average correlation rises from 0.118 for a shared slope to 0.178 for separate slopes. Direct transfer of the pretrained LazyPass model to 29,261 AlleleDB variants gives **0.028**. See [accuracy](results_summary/readout/accuracy.csv) and [paired contrasts](results_summary/readout/comparisons.csv).
+The last five rows average predictions from two methods with equal weights and require both alleles. The five paired CNN fits on EN-TEx averaged 0.316 individually. Averaging the predictions before computing the correlation gives 0.327. The [seed-level comparison](results_summary/readout/context_networks.csv) gives both summaries and the reruns. [Models and errors](results_summary/readout/context_accuracy.csv), [paired differences](results_summary/readout/context_differences.csv) and [fixed feature blocks](results_summary/readout/context_validation.csv) provide the underlying numbers.
 
-## Which observations recur?
+All rows above use **28,398 training SNVs**. With [identical inputs](results_summary/readout/context_head_scores.csv), a single 540-parameter ridge layer reached 0.3206 on the EN-TEx test set and five 64-unit neural layers averaged at prediction time reached 0.3165. The [paired difference](results_summary/readout/context_head_changes.csv) was 0.0041 with a block standard error of 0.0046. The [larger fit](results_summary/readout/context_size.csv) uses **64,349 training SNVs** and the same validation and test chromosomes. The [expanded network fits](results_summary/readout/context_size_networks.csv) include individual seed results. At this size LazyPass-CTCF reached 0.322, the reference CNN 0.260 and the paired CNN 0.346. Combining DeepAllele with the paired CNN gave the highest weighted correlation (0.362). Combining it with LazyPass-CTCF gave the lowest weighted MSE (0.3860). The [paired comparisons](results_summary/readout/context_size_changes.csv) include block standard errors.
 
-Strong reference skew means a smoothed log ratio at or below −2. An alternate run is the stretch of identical bases that includes the substituted base. The [context analysis](results_summary/readout/runs.csv) compares runs of at least six bases with shorter runs.
+## Which sequence changes stand out?
+
+Among 128 large H11 motif losses, 110 favored reference reads. Among 83 large gains, 63 favored alternate reads. The [directional analysis](results_summary/readout/context_direction.csv) includes four sets of variants. [Across six models](results_summary/readout/context_encoders.csv), applying the same CTCF feature construction gave 0.342 to 0.355 on the common 4,420-variant subset.
+
+In the [matched assay analysis](results_summary/readout/context_matched.csv), the CTCF-preferred allele at large motif changes outside long runs accounted for 65.9% of reads on average in CTCF ChIP-seq and 56.9% in ATAC-seq (131 sites). For 167 sites paired with DNase-seq the two means were 65.9% and 60.7%. We paired observations within a site, donor and tissue, then averaged fractions over pairs within each site and over sites.
+
+An alternate run is the stretch of identical bases that includes the new base. Strong reference skew means a smoothed log ratio at or below −2. The [run analysis](results_summary/readout/runs.csv) compares runs of six or more bases with shorter runs.
 
 | CTCF evaluation | Long runs | Short runs |
 |---|---:|---:|
@@ -41,9 +57,11 @@ Strong reference skew means a smoothed log ratio at or below −2. An alternate 
 | Additional EN-TEx windows disjoint from fitting | 76 / 416 | 220 / 23,725 |
 | AlleleDB | 26 / 378 | 904 / 28,883 |
 
-The 101 lowest-scoring EN-TEx variants included **29** with strong reference skew. The [five frozen controls](results_summary/readout/initialization_lists.csv) found 24 to 26 in lists of the same size. Their shared hits with the pretrained readout ranged from 24 to 25. See [paired differences and standard errors](results_summary/readout/initialization_contrasts.csv).
+Ranking by absolute score found [41 sites with strong imbalance in either direction](results_summary/readout/context_tails.csv) among the first 101 SNVs, all with the observed direction. The lowest 101 LazyPass-CTCF scores included **36** strongly skewed variants. With the same budget, the original model found 29 and the paired CNN found 35. The [ranking table](results_summary/readout/context_ranking.csv) gives five budgets. The [tissue analysis](results_summary/readout/context_recurrence.csv) checks whether skew recurs in at least two tissues.
 
-At a fixed budget of 200 EN-TEx variants, the union of the top one percent from LazyPass and a CTCF motif ranking contained 48 strongly skewed observations. The first 200 LazyPass scores contained 33 and the first 200 motif scores contained 27. [Equal-size comparisons](results_summary/readout/budget.csv) also report additional windows and AlleleDB.
+## How much context is needed?
+
+Scoring the full 510-base window returns 1,530 substitutions. For a longer sequence the supplied interface uses a 256-base step and selects the nearest center. On the test chromosomes, [these tiled scores](results_summary/readout/context_positions.csv) had correlation 0.9994 with individually centered scores and weighted correlation 0.320 with the measured log ratios. On one NVIDIA RTX 5000 Ada GPU, the median time per map was 17.8 ms for LazyPass-CTCF and 4.75 s for a separate ridge predictor encoding both alleles with the same frozen model. The [matched timings](results_summary/readout/context_timing.csv) include returning predictions to host memory.
 
 ## Recreate the figures and tables
 
@@ -53,4 +71,4 @@ python -m pytest -q
 python scripts/13_paper_figures.py
 ```
 
-The script writes vector PDFs and PNGs to `figures/readout/` and LaTeX rows to `paper/tables/readout/`. Tests and graphics run independently of the raw study files and pretrained encoders. The [guide](scripts/readout/README.md) lists the original inputs and training commands. Earlier CTCF motif work remains under `scripts/ctcf/`, including the shared count loaders and comparator code. The current method, trained coefficients and figure inputs are under `readout/` in the respective directories.
+The script writes vector PDFs and PNGs to `figures/readout/` and LaTeX rows to `paper/tables/readout/`. Tests and graphics run independently of the raw study files and pretrained encoders. The [guide](scripts/readout/README.md) lists the original inputs and training commands. Earlier CTCF motif work remains under `scripts/ctcf/`, including the shared count loaders and comparator code. The CTCF extension uses the files beginning with `context` in [the analysis code](scripts/readout/) and [the aggregate results](results_summary/readout/). Individual read counts, genomes and pretrained checkpoints stay local.

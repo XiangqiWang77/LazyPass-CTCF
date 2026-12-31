@@ -1,0 +1,8 @@
+{
+  "gpu": "NVIDIA RTX 5000 Ada Generation",
+  "torch": "2.9.1+cu128",
+  "cuda": "12.8",
+  "seed": 719,
+  "ordering_seed": 720,
+  "host_output": true
+}

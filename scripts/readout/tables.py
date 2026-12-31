@@ -69,52 +69,75 @@ def change(label):
     return r'$'+label.replace('>',r'\rightarrow ')+r'$'
 
 
+DISPLAY={'tied':'Original LazyPass','motif':'H11 motif','runs':'Run terms','motifs':'Two motif profiles',
+         'fixed':'Motifs + runs','context':'LazyPass-CTCF','paired':'Paired encoding',
+         'cnn':'Paired CNN','deep':'DeepAllele','refcnn':'Reference CNN','nonlinear':'Nonlinear layer',
+         'plus_cnn':'LP-CTCF + paired CNN','plus_deep':'LP-CTCF + DeepAllele',
+         'neural_pair':'CNN + DeepAllele','fixed_deep':'Motifs + runs + DeepAllele',
+         'fixed_cnn':'Motifs + runs + CNN','additive':'Additive context',
+         'with_motif':'Motif interaction','with_run':'Run interaction','constant':'Class offsets'}
+MULTIPLICITY={'nonlinear':5,'cnn':5,'refcnn':5,'deep':5,'plus_cnn':6,'plus_deep':6,'neural_pair':10,'fixed_cnn':6,'fixed_deep':6}
+DISPLAY_PANELS={'both':'EN-TEx test','replicate':'Disjoint training regions',
+                'additional':'Disjoint chr. 8 and 9','alleledb':'AlleleDB'}
+
+
+def include_head(name):
+    return pd.concat([data('context_'+name),data('context_head_'+name)],ignore_index=True)
+
+
+def comparison_scores(expanded=False):
+    a=data('context_size' if expanded else 'context_accuracy')
+    z=choose(data('context_head_scores'),model='nonlinear')
+    return pd.concat([a,z[z.panel.isin(a.panel)]],ignore_index=True)
+
+
 def main_tables():
-    a=data('accuracy')
+    a=comparison_scores()
     out=[]
-    for j,group in enumerate([['tied_offset','tied_reference','separate','tied'],
-                              ['tied_steps','unweighted','paired'],['tract','motif','deep','cnn']]):
+    groups=[['tied','motif','fixed','refcnn','nonlinear','context'],['paired','deep','cnn'],
+            ['neural_pair','fixed_deep','fixed_cnn','plus_deep','plus_cnn']]
+    for j,group in enumerate(groups):
         if j:out.append(r'\midrule')
         def best(m,tag,col='wr'):
             z=choose(a,panel=tag)
             u=z[z.model.isin(group)][col]
             return get(z,model=m)[col]==(u.min() if col=='mse' else u.max())
         for m in group:
-            va,t,al=[get(a,model=m,panel=k) for k in ['val','both','alleledb']]
-            out.append(row(b(LABELS[m],m=='tied'),b(fmt(va.wr),best(m,'val')),
+            t,al=[get(a,model=m,panel=k) for k in ['both','alleledb']]
+            out.append(row(b(DISPLAY[m],m=='context'),MULTIPLICITY.get(m,1),
                      est(t.wr,t.wr_se,bold=best(m,'both')),b(fmt(t.r),best(m,'both','r')),
                      b(fmt(t.mse,4),best(m,'both','mse')),
                      est(al.wr,al.wr_se,bold=best(m,'alleledb'))))
     write('accuracy',out)
 
     a=data('runs')
-    d=data('run_accuracy')
+    d=data('context_strata')
     out=[]
     for panel in GROUPS:
         r=get(a,panel=panel,comparison='alt_run',threshold=2,matched=0)
         m=get(a,panel=panel,comparison='alt_run',threshold=2,matched=1)
-        lo,hi=[get(d,panel=panel,model='tied',subgroup=g) for g in ['short','long']]
+        lo,hi=[get(d,panel=panel,model='context',category=g) for g in ['short','long']]
         out.append(row(COHORTS[panel],f'{N(r.cases)}/{N(r.exposed)}',b(fmt(100*r.rate,1)),
                        f'{N(r.others)}/{N(r.n-r.exposed)}',fmt(100*r.base,2),fmt(100*m.base,2),
-                       est(100*m.difference,100*m.difference_se,1),
-                       fmt(hi.wr),fmt(lo.wr)))
+                       est(100*m.difference,100*m.difference_se,1),fmt(hi.wr),fmt(lo.wr)))
     write('biology',out)
 
-    p=data('yield')
+    p=include_head('recurrence')
+    ranks=choose(include_head('ranking'),panel='both',fraction=.005)
     out=[]
-    for i,m in enumerate(BASELINE):
-        if i==4:out.append(r'\midrule')
-        a,c=[get(p,panel='both',model=m,target=k) for k in ['pooled','recurrent']]
-        def high(rec,k):
-            group=BASELINE[:4] if i<4 else BASELINE[4:]
-            s=choose(p,panel='both',target=rec.target)
-            return rec[k]==s[s.model.isin(group)][k].max()
-        out.append(row(b(LABELS[m],m=='tied'),b(N(a.cases),high(a,'cases')),
-                est(100*a.precision,100*a.precision_se,1,high(a,'precision')),
-                b(fmt(100*a.recall,1),high(a,'recall')),b(fmt(a.ap),high(a,'ap')),
-                b(fmt(c.cases,1) if c.cases%1 else N(c.cases),high(c,'cases')),
-                est(100*c.precision,100*c.precision_se,1,high(c,'precision')),
-                b(fmt(100*c.recall,1),high(c,'recall'))))
+    methods=['tied','motif','fixed','refcnn','nonlinear','context','paired','deep','cnn']
+    for m in methods:
+        if m=='paired':out.append(r'\midrule')
+        a,c=[get(p,model=m,target=k) for k in ['pooled','recurrent']]
+        def high(rec,key):
+            s=choose(p,target=rec.target)
+            return rec[key]==s[s.model.isin(methods)][key].max()
+        early=get(ranks,model=m)
+        out.append(row(b(DISPLAY[m],m=='context'),
+                b(N(early.cases),early.cases==ranks[ranks.model.isin(methods)].cases.max()),
+                b(N(a.cases),high(a,'cases')),est(100*a.precision,100*a.precision_se,1,high(a,'precision')),
+                b(fmt(a.ap),high(a,'ap')),b(N(c.cases),high(c,'cases')),
+                est(100*c.precision,100*c.precision_se,1,high(c,'precision')),b(fmt(c.ap),high(c,'ap'))))
     write('priority',out)
 
 
@@ -357,7 +380,9 @@ def timing():
 
 
 def main():
-    for step in (main_tables,splits,encoders,diagnostics,refits,iterations,biology,screening,budget,timing):
+    from . import context_tables
+    for step in (main_tables,splits,encoders,diagnostics,refits,iterations,biology,screening,budget,timing,
+                 context_tables.main):
         step()
     print(len(list(DEST.glob('*.tex'))),'LaTeX tables')
 

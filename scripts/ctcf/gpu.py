@@ -26,8 +26,8 @@ def alt(seq,base):
     return seq[:255]+base+seq[256:]
 
 
-def write_array(name,a,sig,info):
-    target = CACHE/(name+'.npy')
+def write_array(name,a,sig,info,root=CACHE):
+    target = root/(name+'.npy')
     np.save(target.with_suffix('.part.npy'),a)
     target.with_suffix('.part.npy').replace(target)
     target.with_suffix('.json').write_text(json.dumps(
@@ -35,9 +35,9 @@ def write_array(name,a,sig,info):
              shape=list(a.shape),**info),indent=2)+'\n')
 
 
-def done(name,sig):
-    meta = CACHE/(name+'.json')
-    return (CACHE/(name+'.npy')).exists() and meta.exists() and json.loads(meta.read_text())['signature']==sig
+def done(name,sig,root=CACHE):
+    meta = root/(name+'.json')
+    return (root/(name+'.npy')).exists() and meta.exists() and json.loads(meta.read_text())['signature']==sig
 
 
 def ids(tokenizer,seqs):
@@ -88,7 +88,9 @@ def features(df,sig,batch,overwrite):
         print(name,'complete',round(sec,1),flush=True)
 
 
-def train(df,sig,overwrite):
+def train(df,sig,overwrite,root=CACHE,model_type='deepallele'):
+    if model_type not in ('deepallele','ref_cnn'):
+        raise ValueError(model_type)
     tr = df[df.split=='train']
     va = df[df.split=='val']
     te = df[df.split!='train']
@@ -102,14 +104,14 @@ def train(df,sig,overwrite):
             for col in ['c_ref','c_alt']:
                 kw[col+'_'+part] = sub[col].to_numpy()
     for seed in SEEDS:
-        name = f'cnn{seed}'
-        if done(name,sig) and not overwrite:
+        name = f'cnn{seed}' if model_type=='deepallele' else f'refcnn{seed}'
+        if done(name,sig,root) and not overwrite:
             continue
         print(name,'start',flush=True)
-        res = train_cnn_baseline(model_type='deepallele',seed=seed,rho=rho,**kw)
+        res = train_cnn_baseline(model_type=model_type,seed=seed,rho=rho,**kw)
         preds = res.pop('pred_test')
         assert np.isfinite(preds).all()
-        write_array(name,preds,sig,res)
+        write_array(name,preds,sig,res,root)
         print(name,res,flush=True)
 
 

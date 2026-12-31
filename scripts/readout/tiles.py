@@ -76,9 +76,9 @@ def scan(batch):
     np.savez(CACHE/'positions.npz',index=index,signature=sign_inputs(data),**result)
 
 
-def evaluate():
+def evaluate(file=CACHE/'positions.npz', name='positions'):
     data=test_cases()
-    with np.load(CACHE/'positions.npz') as a, np.load(CACHE/'extended.npz') as ext:
+    with np.load(file) as a, np.load(CACHE/'extended.npz') as ext:
         assert str(a['signature'])==sign_inputs(data)
         d=data.iloc[a['index']].copy()
         y,w=targets(d.c_ref,d.c_alt,float(ext['rho']))
@@ -93,7 +93,7 @@ def evaluate():
                         windows=len(n),multi=(n>1).sum(),variants_shared=n[n>1].sum(),
                         **summary(b.corr(score,y,w),'wr'),**summary(b.corr(score,x),'agreement'),
                         mae=np.mean(abs(score-x))))
-        dump(rows,'positions')
+        dump(rows,name)
 
 
 if __name__=='__main__':

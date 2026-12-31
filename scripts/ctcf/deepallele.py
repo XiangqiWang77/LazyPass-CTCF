@@ -89,16 +89,16 @@ def infer(net,x,ids,batch=96):
     return torch.cat([net(x.index_select(0,q).float()) for q in ids.split(batch)])
 
 
-def main(seeds):
+def main(seeds, data=None, root=CACHE):
     assert torch.cuda.is_available()
-    d = panel()
+    d = panel() if data is None else data
     sig = fingerprint(d)
     xt,y = inputs(d,'cuda')
     tr,va,te = [torch.as_tensor(np.flatnonzero(k),device='cuda') for k in
                 (d.split.eq('train'),d.split.eq('val'),d.split.ne('train'))]
     print('Training',len(tr),'validation',len(va),'all nontraining',len(te),sig,flush=True)
     for seed in seeds:
-        prefix = CACHE/f'deepallele_{seed}'
+        prefix = root/f'deepallele_{seed}'
         if prefix.with_suffix('.npz').exists():
             with np.load(prefix.with_suffix('.npz')) as prev:
                 assert str(prev['sig'])==sig
