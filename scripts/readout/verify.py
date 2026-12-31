@@ -89,7 +89,7 @@ def selection():
         best = min(curve, key=lambda t:float(t[key]))
         close(best[key], r['validation'], 'Iteration selection')
         close(best['penalty'], r['penalty'], 'Iteration penalty')
-    print(f"{len(paths)} ridge paths checked, primary validation penalty = {choice['penalty']}")
+    print(f"{len(paths)} ridge paths checked, Original LazyPass penalty = {choice['penalty']}")
 
 
 def contrasts():
@@ -261,7 +261,7 @@ def timing():
         close(float(row['paired_ms'])/float(row['one_ms']), row['ratio'], 'Time ratio')
         ratios.append(float(row['ratio']))
     require(len(ratios)==32, 'Window count')
-    print(f'Median of {len(ratios)} paired-to-single timing ratios = {np.median(ratios):.2f}')
+    print(f'Table S19    Median of {len(ratios)} paired / original LazyPass timing ratios = {np.median(ratios):.2f}')
     fit = rows('fit_timing')
     require(len(fit)==json.loads((ROOT/'cpu.json').read_text())['repeats'],'CPU repetitions')
     timing = [np.median([float(r[k]) for r in fit]) for k in ('fixed_s','path_s','updates_s')]
@@ -332,7 +332,7 @@ def conditioned():
     mate=head.scan(rc,flip_features(feature[::-1]))
     np.testing.assert_allclose(score,mate[::-1,::-1],atol=2e-11,rtol=0)
     np.testing.assert_array_equal(score[np.arange(510),[BASES.index(s) for s in seq]],0)
-    print('CTCF features, six offsets, 534 slopes, eight validation paths and strand symmetry checked')
+    print(f"LazyPass-CTCF penalty = {config['penalty']:.6g}. Six offsets, 534 slopes and eight validation paths checked.")
 
 
 def check_scores(stem, metrics, contrasts):
@@ -382,9 +382,6 @@ def primary_moments():
         z=result[t['panel'],'context'][0]
         close(z-np.mean(q),t['gap'],'Pretraining difference')
         close(z-result[t['panel'],'fixed'][0],t['gap_fixed'],'Sequence control')
-    for name in ('both','replicate','additional','alleledb'):
-        print(name,', '.join(f'{m} {result[name,m][0]:.5f}' for m in
-                              ['tied','fixed','context','refcnn','cnn','deep','plus_cnn']))
     networks=defaultdict(dict)
     for n in rows('context_networks'):
         networks[n['stage'],n['panel'],n['model']][n['fit']]=n
@@ -414,6 +411,7 @@ def new_moments():
             close(np.mean([float(v[k]) for j,v in fits.items() if j.isdigit()]),fits['mean'][k],model)
             close(fits['ensemble'][k],large['expanded',model][i],model)
     print(f'{len(result)+len(large)} model and panel combinations checked from six groups of moments each')
+    return result | large
 
 
 def head_checks():
@@ -462,6 +460,7 @@ def head_checks():
     for k in ('cases','precision','recall','ap','precision_se'):
         close(pooled[k],same[k],k)
     print('Nonlinear layer checked across both sample sizes, 20 validation curves and five comparisons')
+    return result
 
 
 def new_biology():
@@ -509,6 +508,10 @@ def new_biology():
     for v in a:
         require(int(v['length'])==510 and int(v['batch'])==128,'Map size')
         close(float(v['paired_ms'])/float(v['context_ms']),v['ratio'],'Latency ratio')
+    def median(k):
+        return float(np.median([float(v[k]) for v in a]))
+    print(f"Table S30    Median for 1,530 edits with LazyPass-CTCF = {median('context_ms'):.1f} ms")
+    print(f"Paired encoding = {median('paired_ms')/1000:.2f} s. Median paired / LazyPass-CTCF = {median('ratio'):.1f}.")
     grid=rows('context_positions')
     paired={(x['design'],x['position']):x for x in rows('positions')}
     require(len(grid)==len(paired)==15,'Position experiments')
@@ -620,7 +623,33 @@ def matched_checks():
     print('Matched CTCF percentages, orientation groups and paired differences checked')
 
 
+def print_comparison(baselines, hidden):
+    """Report the recomputed estimates with the names and sample sizes used in the paper."""
+    print('\nTables 1 and S25    EN-TEx test    10,038 variants')
+    print(f'{"Predictor":<29}{"28,398 training":>20}{"64,349 training":>21}')
+    print(f'{"":<29}{"weighted r     MSE":>20}{"weighted r     MSE":>21}')
+    for key,label in [
+        ('tied', 'Original LazyPass'), ('fixed', 'Motifs + runs'),
+        ('refcnn', 'Reference CNN'), ('nonlinear', 'Nonlinear layer'),
+        ('context', 'LazyPass-CTCF'), ('deep', 'DeepAllele'), ('cnn', 'Paired CNN'),
+        ('neural_pair', 'CNN + DeepAllele'), ('fixed_deep', 'Motifs + runs + DeepAllele'),
+        ('fixed_cnn', 'Motifs + runs + CNN'), ('plus_deep', 'LP-CTCF + DeepAllele'),
+        ('plus_cnn', 'LP-CTCF + paired CNN')]:
+        values = hidden if key=='nonlinear' else baselines
+        row = [f'{label:<29}']
+        for panel in ('both','expanded'):
+            r,mse = values[panel,key]
+            row.append(f'{r:12.5f}{mse:8.4f}')
+        print(' '.join(row))
+    print('Neural predictions average five fits. The final five rows combine two predictors with equal weights.')
+    print('\nTable S23    LazyPass-CTCF trained on 28,398 variants')
+    for panel,label in [('replicate','Disjoint training regions'),('additional','Disjoint chr. 8 and 9'),
+                        ('alleledb','AlleleDB')]:
+        print(f"{label:<29} weighted r = {baselines[panel,'context'][0]:.5f}")
+
+
 def main():
+    print('Original LazyPass and supplementary controls')
     implementation()
     selection()
     accuracy()
@@ -630,9 +659,11 @@ def main():
     pretraining()
     initialization_lists()
     timing()
+    print('\nLazyPass-CTCF and matched predictors')
     conditioned()
-    new_moments()
-    head_checks()
+    baselines = new_moments()
+    hidden = head_checks()
+    print_comparison(baselines,hidden)
     new_biology()
     map_preferences()
     direction_checks()

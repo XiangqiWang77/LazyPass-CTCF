@@ -16,7 +16,7 @@ python -m scripts.readout.verify
 python -m scripts.readout.score --context --annotate --synthetic --out predictions.tsv
 ```
 
-The verifier reconstructs weighted correlations and mean squared errors from [six sums per group](results_summary/readout/context_moments.csv). It checks validation penalties, ranking counts, model comparisons, timing ratios, a separate linear solve and both DNA strands. The format check creates 1,530 rows using generated features. The optional `--annotate` flag appends the H11 motif change and both run lengths to each prediction. The [scoring guide](scripts/readout/README.md#score-a-sequence) covers real reference DNA with a local Caduceus-PS checkpoint or feature file.
+The verifier labels the original and CTCF-specific layers separately. It prints the two training-size comparisons from Tables 1 and S25 along with the timing results. It reconstructs weighted correlations and mean squared errors from [six sums per group](results_summary/readout/context_moments.csv). It checks validation penalties, ranking counts, model comparisons, timing ratios, a separate linear solve and both DNA strands. The format check creates 1,530 rows using generated features. The optional `--annotate` flag appends the H11 motif change and both run lengths to each prediction. The [scoring guide](scripts/readout/README.md#score-a-sequence) covers real reference DNA with a local Caduceus-PS checkpoint or feature file.
 
 ## What changed in prediction?
 
