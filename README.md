@@ -45,7 +45,7 @@ All rows above use **28,398 training SNVs**. With [identical inputs](results_sum
 
 ## Which sequence changes stand out?
 
-Among 128 large H11 motif losses, 110 favored reference reads. Among 83 large gains, 63 favored alternate reads. The [directional analysis](results_summary/readout/context_direction.csv) includes four sets of variants. [Across six models](results_summary/readout/context_encoders.csv), applying the same CTCF feature construction gave 0.342 to 0.355 on the common 4,420-variant subset.
+Among 128 large H11 motif losses, 110 favored reference reads. Among 83 large gains, 63 favored alternate reads. On these 211 variants the [weighted correlation](results_summary/readout/context_strata.csv) rose from 0.065 to 0.708. Across 487 large changes in disjoint windows it rose from 0.118 to 0.759. The [directional analysis](results_summary/readout/context_direction.csv) includes four sets of variants. [Across six models](results_summary/readout/context_encoders.csv), applying the same CTCF feature construction gave 0.342 to 0.355 on the common 4,420-variant subset.
 
 In the [matched assay analysis](results_summary/readout/context_matched.csv), the CTCF-preferred allele at large motif changes outside long runs accounted for 65.9% of reads on average in CTCF ChIP-seq and 56.9% in ATAC-seq (131 sites). For 167 sites paired with DNase-seq the two means were 65.9% and 60.7%. We paired observations within a site, donor and tissue, then averaged fractions over pairs within each site and over sites.
 
@@ -71,4 +71,4 @@ python -m pytest -q
 python scripts/13_paper_figures.py
 ```
 
-The script writes vector PDFs and PNGs to `figures/readout/` and LaTeX rows to `paper/tables/readout/`. Tests and graphics run independently of the raw study files and pretrained encoders. The [guide](scripts/readout/README.md) lists the original inputs and training commands. Earlier CTCF motif work remains under `scripts/ctcf/`, including the shared count loaders and comparator code. The CTCF extension uses the files beginning with `context` in [the analysis code](scripts/readout/) and [the aggregate results](results_summary/readout/). Individual read counts, genomes and pretrained checkpoints stay local.
+To draw the pipeline comparison and the motif results alone, run `python scripts/13_paper_figures.py workflow specificity`. The script writes vector PDFs and PNGs to `figures/readout/` and LaTeX rows to `paper/tables/readout/`. Tests and graphics run independently of the raw study files and pretrained encoders. The [guide](scripts/readout/README.md) lists the original inputs and training commands. Earlier CTCF motif work remains under `scripts/ctcf/`, including the shared count loaders and comparator code. The CTCF extension uses the files beginning with `context` in [the analysis code](scripts/readout/) and [the aggregate results](results_summary/readout/). Individual read counts, genomes and pretrained checkpoints stay local.

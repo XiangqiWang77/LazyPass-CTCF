@@ -464,6 +464,26 @@ def head_checks():
 
 
 def new_biology():
+    # Match the signed means and the two correlation panels by H11 magnitude.
+    directions={(r['panel'],int(r['level'])):r for r in rows('context_direction')}
+    corr={(r['panel'],r['category'],r['model']):r for r in rows('context_strata')}
+    for r in rows('context_contrasts'):
+        p,k=r['panel'],r['category']
+        if k not in ('large motif','small motif'):
+            continue
+        levels=(-3,3) if k=='large motif' else (0,)
+        n=sum(int(directions[p,b]['n']) for b in levels)
+        lhs,rhs=[corr[p,k,r[key]] for key in ('model','against')]
+        require(n==int(lhs['n'])==int(rhs['n'])==int(r['n']),(p,k,'SNVs'))
+        close(float(lhs['wr'])-float(rhs['wr']),r['delta'],(p,k,'correlation'))
+        close(float(lhs['mse'])-float(rhs['mse']),r['loss_delta'],(p,k,'MSE'))
+    for p in ('both','replicate'):
+        def contrast(group):
+            a,b=[float(corr[p,group,m]['wr']) for m in ('tied','context')]
+            return f'{a:.3f} to {b:.3f}'
+        name='Test chromosomes' if p=='both' else 'Disjoint windows'
+        print(f"Fig. 2    {name}    Large changes {contrast('large motif')}, "
+              f"stable {contrast('small motif')}")
     for panel in ('both','replicate','additional','alleledb'):
         a=[r for r in rows('context_direction') if r['panel']==panel]
         b=[r for r in rows('context_lengths') if r['panel']==panel]
@@ -546,6 +566,19 @@ def map_preferences():
     require(same==18 and selective.tolist()==[5,10,13],'Preferred bases')
     rank={r['statistic']:r for r in rows('context_gap_rank')}
     close(float(rank['C']['mean'])-float(rank['others']['mean']),rank['gap']['mean'],'Gap mean')
+    profile={int(r['position']):r for r in rows('context_gap_profile') if r['base']=='C'}
+    missing={j for j,r in profile.items() if int(r['valid'])==0}
+    require(missing=={-2,-1,1,2},'Invariant C positions in run alignment')
+    for j,row in profile.items():
+        if j not in missing:
+            q=[float(row[k]) for k in ('lower','median','upper')]
+            require(q[0]<=q[1]<=q[2],('Gap profile quartiles',j))
+    require(profile[0]['valid']==rank['C']['n'],'Run-completing substitutions')
+    # Profile means are calculated in float32. The block sums use float64.
+    np.testing.assert_allclose(float(profile[0]['mean']),float(rank['C']['mean']),rtol=2e-7)
+    flanks=[float(r['median']) for j,r in profile.items() if j and j not in missing]
+    print(f"Fig. 7    Median at gap {float(profile[0]['median']):.3f}, "
+          f"flanks {min(flanks):.3f} to {max(flanks):.3f}")
     print(f'{same}/19 preferred bases recovered. Largest score ranges at {list(map(int,wide))}')
 
 

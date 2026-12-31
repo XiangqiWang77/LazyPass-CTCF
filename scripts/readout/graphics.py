@@ -2,25 +2,18 @@
 from __future__ import annotations
 import argparse
 from matplotlib.colors import LinearSegmentedColormap, Normalize
-from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
-from matplotlib.ticker import FuncFormatter
-from .ink import (np, pd, plt, INK, BLUE, NAVY, CYAN, ICE, GOLD, AMBER, ORANGE,
-                  RUST, BROWN, RULE, GREY, PALE, BASE, AA, WIDTH,
+from .ink import (np, plt, INK, BLUE, NAVY, CYAN, ICE, GOLD, AMBER, ORANGE,
+                  RUST, BROWN, RULE, GREY, PALE, AA, WIDTH,
                   page, box, text, panel, data, get, logo, save, baseline)
 
 NAMES={'caduceus-ps-131k':'Caduceus-PS','caduceus-ph-131k':'Caduceus-PH',
        'hyenadna-medium-160k':'HyenaDNA','nt-v2-500m-ms':'NT-v2',
        'dnabert2-117m':'DNABERT-2','evo2-1b-base':'Evo 2'}
-G = {'both':'Held-out chromosomes','replicate':'Disjoint windows',
-     'outside':'Other CTCF sites','alleledb':'AlleleDB'}
-HEAD = ('tied_offset','tied_reference','tied')
 MODELS = ('offset','reference','separate')
-LONG = ('Shared slope','By reference base','By substitution')
 COLORS=(BLUE,AMBER,RUST)
 MARKS=('o','s','D')
 RATES=LinearSegmentedColormap.from_list('strength',['#F3FAFD',ICE,CYAN,BLUE,NAVY],257)
-WARM=LinearSegmentedColormap.from_list('density',['white',GOLD,AMBER,RUST,BROWN],257)
 RX=r'Weighted correlation, $r_{\mathrm{w}}$'
 
 
@@ -65,11 +58,117 @@ def matrix(ax,z,labels,order,*,limit=.41):
     for s in ax.spines.values():s.set_visible(False)
 
 
-def motif():
-    """Illustrate base preference with the actual fixed matrix used for fitting."""
+def h11():
+    """The fixed H11 profile used by the fitted model."""
     import json
     from lazypass.context import FILE
-    profile=np.array(json.loads(FILE.read_text())['matrices']['H11'])
+    return np.asarray(json.loads(FILE.read_text())['matrices']['H11'])
+
+
+def workflow():
+    """Show which side of the frozen encoder receives the alternate bases.
+
+    Letters come from H11, not a test genome. The output cells indicate
+    available replacements, not fitted values or measured read ratios.
+    """
+    timing=data('context_timing')
+    length,=timing.length.unique()
+    n=3*length
+    consensus=''.join(AA[i] for i in h11().argmax(axis=1))
+    seq=consensus[1:11]
+    site=3
+    ref=seq[site]
+    alts=[b for b in AA if b!=ref]
+    height=150
+    fig=page(height)
+    ax=box(fig,0,0,WIDTH,height,True)
+    def label(x,y,s,fs=8.2,c=INK,bold=False,ha='center',**kw):
+        ax.text(x,y,s,color=c,va='center',ha=ha,fontsize=fs,
+                fontweight='bold' if bold else 'normal',**kw)
+    def line(xs,ys,c=INK,lw=.9,ls='-'):
+        ax.plot(xs,ys,color=c,lw=lw,ls=ls,solid_capstyle='butt')
+    def arrow(x,y,end,c=INK,lw=1.1):
+        line([x,end-4.5],[y,y],c,lw)
+        ax.fill([end-5,end,end-5],[y-2.3,y,y+2.3],c,ec='none')
+    def tile(x,y,w,h,fill,edge='none',lw=.65):
+        ax.add_patch(Rectangle((x-w/2,y-h/2),w,h,facecolor=fill,edgecolor=edge,lw=lw))
+    def letters(y,base):
+        for j,b in enumerate(seq):
+            x=35+j*8.25
+            focal=j==site
+            if focal:
+                tile(x,y,8.1,9.6,NAVY if base==ref else RUST)
+            label(x,y,base if focal else b,9,'white' if focal else NAVY,True,
+                  fontfamily='DejaVu Sans Mono')
+        for x in (25,119):
+            label(x,y-1,'…',8.3,GREY)
+    # Align the reference and all three substitutions at the fifth H11 position.
+    title(fig,0,9,'A','Paired encoding')
+    title(fig,0,84,'B','LazyPass-CTCF')
+    line([1,394],[72.5,72.5],RULE,.55)
+    for x,s in ((192,'Frozen Caduceus-PS'),(319,'Ridge regression inputs'),(460,'Scored edits')):
+        label(x,9,s,9.0,INK,True)
+    tracks=[24,37,48.5,60]
+    for j,(y,b) in enumerate(zip(tracks,[ref]+alts)):
+        letters(y,b)
+        arrow(127,y,147,NAVY if j==0 else RUST,.94)
+    label(18,24,'REF',7.6,NAVY,True,'right')
+    label(18,48.5,'ALT',7.6,BROWN,True,'right')
+    letters(104,ref)
+    label(18,104,'REF',7.6,NAVY,True,'right')
+    arrow(127,104,147,NAVY)
+    # Count input sequences independently of how the hardware batches them.
+    for y,h,value,unit in [(42,46,n+1,'sequences'),(104,38,1,'sequence')]:
+        tile(192,y,86,h,PALE,NAVY,.9)
+        label(192,y-5,f'{value:,}',13,NAVY,True)
+        label(192,y+7.4,unit,8.2,NAVY)
+        arrow(239,y,259,NAVY)
+    # Both brackets denote inputs to one fitted layer per method.
+    label(320,29,'REF vector',8.65,NAVY)
+    label(320,55,'ALT vector − REF vector',8.35,BROWN)
+    label(320,104,'Local REF vector',8.65,NAVY)
+    x=35+site*8.25
+    line([x,x],[110,120],RUST,1.)
+    line([x-11,x+11],[120,120],RUST,1.)
+    for dx,b in zip([-11,0,11],alts):
+        line([x+dx,x+dx],[120,127],RUST,1.)
+        tile(x+dx,132.5,9.4,10,RUST)
+        label(x+dx,132.5,b,9,'white',True,fontfamily='DejaVu Sans Mono')
+    arrow(x+20,132.5,259,RUST)
+    label(172,141,'Three edits at each base',7.85,BROWN)
+    label(320,132.5,'Motif change and run length',8.,BROWN)
+    line([383,391,391],[29,29,55],NAVY)
+    line([383,391],[55,55],NAVY)
+    line([383,391,391],[104,104,132.5],NAVY)
+    line([383,391],[132.5,132.5],NAVY)
+    for y,end in ((42,74),(118,92)):
+        line([391,398,398],[y,y,end],INK,1.)
+        arrow(398,end,407,INK,1.)
+    line([412,409,409,412],[65,65,101,101],INK,.87)
+    # A common output index, with the corresponding reference cell omitted.
+    label(459,29,f'{n:,} scores',10.4,INK,True)
+    label(459,41,f'{length} bases × 3',8.35,GREY)
+    for j,letter in enumerate(seq):
+        x=426+7.95*j
+        label(x,59,letter,7.7,NAVY,True)
+        for k,b in enumerate(AA):
+            y=69.5+9*k
+            if j==0:
+                label(416.5,y,b,7.8,INK,True)
+            if letter!=b:
+                tile(x,y,7.2,8.1,CYAN if j!=site else ORANGE)
+            else:
+                tile(x,y,7.2,8.1,'white',RULE,.45)
+    line([422,501],[64,64],NAVY,.48)
+    for y,c,stroke,s in ((114,ORANGE,'none','Edits shown'),(126,CYAN,'none','Other edits'),(138,'white',RULE,'No change')):
+        tile(428,y,6.6,6.6,c,stroke)
+        label(435,y,s,7.6,INK,ha='left')
+    save(fig,'workflow')
+
+
+def motif():
+    """Illustrate base preference with the actual fixed matrix used for fitting."""
+    profile=h11()
     fig=page(75,122)
     ax=box(fig,20,6,99,42)
     logo(ax,profile)
@@ -83,38 +182,53 @@ def motif():
 
 
 def specificity():
-    """Compare model predictions with the same data on two interpretable axes."""
-    fig=page(177)
-    title(fig,0,9,'a','Change in the CTCF motif')
-    title(fig,261,9,'b','Length of the alternate run')
-    for x,name,c,m,ls in [(98,'Observed',INK,'o','-'),(191,'Original LazyPass',BLUE,'s','--'),
-                          (319,'LazyPass-CTCF',RUST,'D','-')]:
-        key(fig,x,26,c,name,m,ls,size=8.)
-    aa=data('context_direction').query("panel=='both'").sort_values('level')
-    bb=data('context_lengths').query("panel=='both'").sort_values('level')
-    for i,(x,d) in enumerate([(39,aa),(297,bb)]):
-        ax=box(fig,x,48,200,96)
-        ax.set(ylim=(-1.8,1.0),yticks=[-1.5,-1,-.5,0,.5,1],
-               yticklabels=['−1.5','−1','−0.5','0','0.5','1'],
-               ylabel='Mean log (ALT / REF)',xticks=d.level)
-        if i==0:
-            ax.set(xlim=(-3.48,3.48),xticklabels=['Large','Mid','Small','Stable','Small','Mid','Large'],
-                   xlabel='← Weaker motif          Stronger motif →')
+    """Separate loss and gain estimates and show discrimination in a second set."""
+    d=data('context_direction')
+    s=data('context_strata')
+    fig=page(158)
+    title(fig,0,9,'a','Read imbalance by motif change')
+    group=[get(d,panel='both',level=j) for j in (-3,3)]
+    for r,x,c,name in zip(group,[8,125],[BLUE,ORANGE],['Motif loss','Motif gain']):
+        key(fig,x,25,c,f'{name}  (n = {int(r.n)})',size=7.95,span=12,lw=5.)
+    ax=box(fig,75,38,157,88)
+    ax.axvline(0,color=INK,lw=.77)
+    for j,r in enumerate(group):
+        col=(BLUE,ORANGE)[j]
+        for i,m in enumerate(['tied','context','y']):
+            v=r[m]
+            ypos=i+(j-.5)*.34
+            ax.barh(ypos,v,height=.255,color=col,zorder=3)
+            ax.text(v+np.sign(v)*.05,ypos,f'{v:+.2f}'.replace('-','−'),
+                    va='center',ha='left' if v>0 else 'right',fontsize=7.8,
+                    color=(NAVY,BROWN)[j])
+    ax.set(ylim=(2.48,-.48),xlim=(-1.56,1.26),yticks=range(3),
+           yticklabels=['Original LazyPass','LazyPass-CTCF','Observed'],
+           xticks=[-1,-.5,0,.5,1],xticklabels=['−1','−0.5','0','0.5','1'],
+           xlabel='Mean log (ALT / REF)')
+    ax.tick_params(axis='y',pad=4,length=0,labelsize=7.65)
+    ax.axhline(1.51,color=RULE,ls=(0,(2.5,2.5)),lw=.75,zorder=-1)
+    title(fig,246,9,'b','Test chromosomes')
+    title(fig,389,9,'c','Disjoint windows')
+    for x,c,m,l in [(275,RUST,'D','Large change'),(392,NAVY,'o','Stable motif')]:
+        key(fig,x,25,c,l,m,size=7.95,span=18,ls='-' if m=='D' else '--')
+    for j,(p,left) in enumerate([('both',285),('replicate',398)]):
+        ax=box(fig,left,38,102,88)
+        for category,c,marker in [('small motif',NAVY,'o'),('large motif',RUST,'D')]:
+            u=[get(s,panel=p,model=m,category=category).wr for m in ('tied','context')]
+            ax.plot([0,1],u,marker=marker,color=c,mec='white',mew=.45,
+                    ms=5.35,lw=1.6 if marker=='D' else 1.18,ls='-' if marker=='D' else (0,(3,2)))
+            for k,v in enumerate(u):
+                dy=(.014 if marker=='o' else -.014) if k==0 else 0
+                ax.text(k+.128*(2*k-1),v+dy,f'{v:.3f}',ha='left' if k else 'right',
+                        va='center',color=c,fontsize=7.5)
+        ax.set(xlim=(-.815,1.815),ylim=(0,.84),yticks=[0,.2,.4,.6,.8],
+               xticks=[0,1],xticklabels=['Original','LP-CTCF'])
+        ax.tick_params(axis='x',pad=3.2,labelsize=7.45)
+        if j==0:
+            ax.set(ylabel='Weighted correlation')
         else:
-            ax.set(xlim=(-.46,7.46),xticklabels=['1','2','3','4','5','6–7','8–9','10+'],
-                   xlabel='Identical bases after substitution')
-        ax.tick_params(axis='x',pad=4.,labelsize=7.35)
-        baseline(ax)
-        for u in d.itertuples():
-            ax.text(u.level,1.045,f'{u.n:,}',fontsize=7.15,color=GREY,
-                    ha='center',va='bottom',transform=ax.get_xaxis_transform())
-        ax.text(-.045,1.045,'n',ha='right',va='bottom',fontsize=7.55,fontstyle='italic',
-                color=GREY,transform=ax.transAxes)
-        r=d.level.to_numpy()
-        ax.plot(r,d.tied,'s--',color=BLUE,ms=4.6,mec=BLUE,mfc='white',mew=1,lw=1.25)
-        ax.plot(r+.068,d.context,marker='D',color=RUST,mfc=ORANGE,mec=RUST,ms=4.7,mew=.67,lw=1.55)
-        ax.errorbar(r-.068,d.y,yerr=d.y_se,color=INK,lw=1.03,elinewidth=.9,capsize=2.45,
-                    marker='o',ms=4.1,mec=INK,mfc=INK,mew=.8,zorder=5)
+            ax.tick_params(labelleft=False)
+    text(fig,392,149,'Prediction model',fontweight='bold',ha='center',fontsize=8.35)
     save(fig,'specificity')
 
 
@@ -123,22 +237,23 @@ def fitting():
     title(fig,0,9,'a','Penalty selection')
     title(fig,208,9,'b','Six frozen genome models')
     val=data('validation').query("encoder=='extended' and model=='tied'")
-    trial=data('context_validation')
-    ax=box(fig,39,34,147,102)
-    for j,(s,label,col,marker,ls) in enumerate([
-            (val,'Original',BLUE,'s','--'),
-            (trial[trial.model=='fixed'],'Motifs + runs',AMBER,'^','-.'),
-            (trial[trial.model=='context'],'LazyPass-CTCF',RUST,'D','-')]):
+    trial=data('context_validation').query("model=='context'")
+    ax=box(fig,39,40,147,96)
+    series=[(val,'Original',BLUE,'s','--'),(trial,'LP-CTCF',RUST,'D','-')]
+    for j,(s,label,col,marker,ls) in enumerate(series):
         x=np.log10(s.penalty.to_numpy())
         y=s.mse.to_numpy()
-        ax.plot(x,y,lw=1.4,color=col,ls=ls,label=label)
         k=y.argmin()
-        ax.plot(x[k],y[k],marker=marker,ms=5.2,mec=col if j<2 else BROWN,
-                mfc='white' if j<2 else RUST,mew=1.,zorder=4)
+        key(fig,[41,120][j],26,col,label,marker,ls=ls,size=7.65)
+        ax.plot(x,y,lw=1.45,color=col,ls=ls)
+        ax.plot(x[k],y[k],marker=marker,ms=5.6,mec='white',mfc=col,mew=.55,zorder=4)
+        chosen=f'{s.penalty.iloc[k]:.3g}'
+        ax.annotate(r'$\lambda$ = '+chosen,(x[k],y[k]),xytext=(6,16 if j==0 else 12),
+                    va='center',ha='left',fontsize=7.7,color=(NAVY,BROWN)[j],
+                    textcoords='offset points',
+                    arrowprops=dict(arrowstyle='-',shrinkA=1,shrinkB=3.8,color=col,lw=.72))
     ax.set(xlim=(-2.35,9.35),xticks=[-2,0,2,4,6,8],ylim=(.41,.525),
            yticks=[.42,.44,.46,.48,.5,.52],ylabel='Validation MSE',xlabel=r'Ridge penalty, $\log_{10}\lambda$')
-    ax.legend(loc='upper center',bbox_to_anchor=(.62,.976),ncol=1,fontsize=7.1,handlelength=1.9,
-              labelspacing=.32,borderaxespad=.2)
     a=data('encoders').query("panel=='test'")
     e=data('context_encoders').query("model=='context'")
     for j,(left,lab) in enumerate([(213,'Shared'),(281,'Substitution'),(367,'CTCF features')]):
@@ -231,7 +346,7 @@ def step(ax,z,group,color,ls):
 def runs():
     fig=page(176)
     title(fig,1,9.5,'a','Alternate run length')
-    title(fig,162,9.5,'b','Read ratios')
+    title(fig,162,9.5,'b','REF-skewed tail')
     title(fig,301,9.5,'c','ATAC-seq')
     title(fig,417,9.5,'d','DNase-seq')
     a=data('run_length')
@@ -251,10 +366,14 @@ def runs():
     ec=data('distribution')
     ax=box(fig,196,41,94,103)
     z=ec[ec.panel=='both']
+    ax.axvline(-2,color=GREY,lw=.8,ls=':',zorder=0)
     for cat,c,ls in [('short',NAVY,'--'),('long',ORANGE,'-')]:
         step(ax,z,cat,c,ls)
-    ax.axvline(-2,color=GREY,lw=.8,ls=':')
-    ax.set(xlim=(-5,2.5),ylim=(-2,103),xticks=[-4,-2,0,2],yticks=[0,25,50,75,100],
+        rate=100*get(z,group=cat,threshold=-2,measure='y').fraction
+        ax.plot(-2,rate,'o',ms=4.9,mec='white',mew=.4,mfc=c)
+        ax.text(-2.19,rate+1.5,f'{rate:.1f}%',ha='right',va='bottom',fontsize=7.8,
+                fontweight='bold',color=NAVY if cat=='short' else BROWN)
+    ax.set(xlim=(-5.25,-.84),ylim=(-.6,25),xticks=[-5,-4,-3,-2,-1],yticks=[0,5,10,15,20,25],
            xlabel='Log (ALT / REF)',ylabel='Cumulative fraction (%)')
     key(fig,168,26,NAVY,'1–5 bases',ls='--')
     key(fig,230,26,ORANGE,'6+ bases')
@@ -281,100 +400,66 @@ def runs():
     save(fig,'runs')
 
 
-def shortlists():
-    """Scaled overlap, empirical read-ratio violins and cumulative true positives."""
-    from matplotlib.patches import Circle
-    fig=page(165)
-    v=data('overlap')
-    k=get(v,panel='both',fraction=.01,method='both')
-    title(fig,0,9,'a',f'Two lists of {k.budget:,.0f} SNVs')
-    title(fig,156,9,'b','Read imbalance')
-    title(fig,310,9,'c','Yield at a fixed review budget')
-    x=np.linspace(0.,1.,10001)
-    f=2*(np.arccos(x)-x*np.sqrt(1-x*x))/np.pi
-    radius=34
-    offset=radius*x[np.argmin(abs(f-k.n/k.budget))]
-    ax=box(fig,0,19,146,138,True)
-    for i,(name,c,col) in enumerate([('tied',NAVY,CYAN),('motif',BROWN,GOLD)]):
-        s=get(v,panel='both',fraction=.01,method=name)
-        p=73+(-1 if not i else 1)*offset
-        ax.add_patch(Circle((p,63),radius,fc=col,ec='none',alpha=.36))
-        ax.add_patch(Circle((p,63),radius,fc='none',ec=c,lw=1.03))
-        ax.text(p,57,f'{s.n-k.n:.0f}',fontsize=12.4,fontweight='bold',ha='center',va='center',color=c)
-        ax.text(p,71,'unique',fontsize=8.,ha='center',va='center',color=c)
-        ax.text(p,110,['Original','Motif'][i],color=c,fontsize=8.5,fontweight='bold',
-                ha='center',va='center')
-        ax.text(p,123,f'{s.long:.0f} long runs',fontsize=7.75,ha='center',va='center')
-    ax.plot([73,73],[18,61],lw=.85,color=GREY)
-    ax.text(73,8,f'{k.n:.0f} shared',ha='center',va='center',fontsize=8.35,fontweight='bold')
-    z=data('context_density').query("panel=='both'")
-    a=box(fig,184,29,115,106)
-    baseline(a,-2.)
-    for i,(model,c,col) in enumerate([('tied',NAVY,CYAN),('motif',BROWN,GOLD),('context',BROWN,ORANGE)]):
-        r=z[z.model==model].sort_values('x')
-        y,den=r.x.to_numpy(),r.density.to_numpy()
-        lo,hi=np.where(den>1e-4)[0][[0,-1]]
-        y,den=y[max(0,lo-1):hi+2],den[max(0,lo-1):hi+2]
-        w=.424*den/den.max()
-        a.fill_betweenx(y,i-w,i+w,facecolor=col,edgecolor=c,lw=.82,alpha=.90)
-        row=r.iloc[0]
-        a.plot([i]*2,[row.q1,row.q3],lw=2.,color=INK)
-        a.plot(i,row['median'],'o',ms=4.3,mec=INK,mew=.68,mfc='white')
-    a.set(xlim=(-.59,2.59),ylim=(-6.65,6.65),xticks=[0,1,2],xticklabels=['Original','Motif','LP-CTCF'],
-          ylabel='Log (ALT / REF)',yticks=[-6,-4,-2,0,2,4,6])
-    a.tick_params(axis='x',labelsize=7.5,pad=4.)
-    q=data('context_yield').query("panel=='both' and budget%25==0")
-    ax=box(fig,342,48,150,87)
-    for m,label,c,ls,x,y,marker in [('tied','Original',BLUE,'--',343,26,'s'),
-             ('motif','Motif',AMBER,'-.',418,26,'^'),
-             ('context','LP-CTCF',RUST,'-',343,38,'D'),
-             ('cnn','Paired CNN',NAVY,':',418,38,'o')]:
-        d=q[q.model==m].sort_values('budget')
-        ax.plot(d.budget,d.cases,color=c,lw=1.42,ls=ls,marker=marker,ms=3.8,mec='white',
-                mew=.4,markevery=(3,4),zorder=5 if m=='context' else 3)
-        key(fig,x,y,c,label,marker,ls=ls,size=7.5,span=14)
-    ax.set(xlim=(0,511),xticks=np.arange(0,501,100),ylim=(0,60),yticks=[0,15,30,45,60],
-           xlabel='SNVs reviewed',ylabel='Strong skews found')
-    save(fig,'shortlists')
-
-
 def dense():
-    """Strand-aligned mutagenesis maps. Both panels use the same score scale."""
-    fig=page(187)
-    panels=[('context_motif_profile',33,200,'CTCF motif','Motif position'),
-            ('context_gap_profile',266,198,'Interrupted C or G run','Distance from interruption (bp)')]
-    cmap=LinearSegmentedColormap.from_list('edits',
-            [INK,NAVY,BLUE,CYAN,ICE,'white',GOLD,AMBER,ORANGE,RUST,BROWN],257)
-    cmap.set_bad('#D2D6D9')
-    for i,(name,left,width,label,xtitle) in enumerate(panels):
-        d=data(name)
+    """Compare motif preferences with the footprint of filling a run interruption."""
+    fig=page(210)
+    motif=data('context_motif_profile')
+    gap=data('context_gap_profile')
+    panels=[(motif,33,184,'CTCF motif'),(gap,295,203,'Interrupted C or G run')]
+    for i,(d,left,width,label) in enumerate(panels):
         freq=d.pivot(index='position',columns='base',values='reference_count')[list(AA)]
         n=int(freq.sum(axis=1).iloc[0])
         title(fig,left-31,9,'ab'[i],label)
-        text(fig,left+width-(16 if not i else 1),9,f'n = {n:,}',color=GREY,ha='right',fontsize=7.65)
-        ax=box(fig,left,24,width,48)
+        text(fig,left+width,9,f'n = {n:,}',color=GREY,ha='right',fontsize=7.65)
+        ax=box(fig,left,24,width,49)
         logo(ax,freq.to_numpy(),counts=True,probability=True)
         ax.tick_params(right=False)
         for side in ['top','right']:
             ax.spines[side].set_visible(False)
-        a=d.pivot(index='base',columns='position',values='mean').loc[list(AA)]
-        ax=box(fig,left,85,width,70)
-        heat=ax.pcolormesh(np.arange(len(freq)+1)-.5,np.arange(5)-.5,a.to_numpy(),
-                           cmap=cmap,vmin=-1.75,vmax=1.75,edgecolor='white',linewidth=.33)
-        ax.invert_yaxis()
-        t,l=([0,5,10,15,20],['−10','−5','0','5','10']) if i else ([0,4,9,14,18],['1','5','10','15','19'])
-        ax.set(xticks=t,xticklabels=l,yticks=range(4),yticklabels=list(AA),
-               ylabel='Alternate base',xlabel=xtitle)
-        ax.tick_params(length=0,which='both',pad=3.05)
-        if i:
-            ax.add_patch(Rectangle((9.5,.5),1.,1.,fill=False,lw=1.18,ec=RUST))
-        for s in ax.spines.values():
-            s.set_linewidth(.67)
-    cax=box(fig,471,85,5.8,70)
+
+    # At each motif position each row averages edits to the same new letter.
+    cmap=LinearSegmentedColormap.from_list('edits',
+            [INK,NAVY,BLUE,CYAN,ICE,'white',GOLD,AMBER,ORANGE,RUST,BROWN],257)
+    mat=motif.pivot(index='base',columns='position',values='mean').loc[list(AA)]
+    ax=box(fig,33,88,184,90)
+    heat=ax.pcolormesh(np.arange(mat.shape[1]+1)+.5,np.arange(5)-.5,mat.to_numpy(),
+                       cmap=cmap,vmin=-1.75,vmax=1.75,edgecolor='white',linewidth=.33)
+    ax.invert_yaxis()
+    ax.set(xticks=[1,5,10,15,19],yticks=range(4),yticklabels=list(AA),
+           ylabel='Alternate base',xlabel='Motif position')
+    ax.tick_params(length=0,which='both',pad=3.05)
+    for spine in ax.spines.values():
+        spine.set_linewidth(.67)
+    cax=box(fig,224,88,6,90)
     fig.colorbar(heat,cax=cax,ticks=[-1.5,-.75,0,.75,1.5]).solids.set_rasterized(False)
     cax.tick_params(labelsize=7.1,pad=2,length=2.1)
     cax.set_yticklabels(['−1.5','−0.75','0','0.75','1.5'])
-    text(fig,483,76,'Score',fontsize=7.35,ha='center')
+    text(fig,235,78,'Mean score',fontsize=7.3,ha='center',fontweight='bold')
+
+    # Discrete footprints. Break both quantile bands at structurally missing C edits.
+    v=gap[gap.base=='C'].sort_values('position')
+    ax=box(fig,295,88,203,90)
+    for j in v[v.valid==0].position:
+        ax.axvspan(j-.5,j+.5,color='#EEF1F3',linewidth=0,zorder=-2)
+    valid=v[v.valid>0]
+    segments=(valid.position.diff()!=1).cumsum()
+    for _,f in valid.groupby(segments):
+        fill,stroke=(AMBER,BROWN) if 0 in f.position.values else (ICE,NAVY)
+        edges=np.r_[f.position.to_numpy()-.5,f.position.iloc[-1]+.5]
+        ax.stairs(f.lower,edges,baseline=f.upper.to_numpy(),fill=True,color=fill,lw=0)
+        ax.stairs(f['median'],edges,baseline=None,lw=1.65,color=stroke)
+    center=get(v,position=0)
+    ax.set(xticks=[-10,-5,0,5,10],xlim=(-10.5,10.5),ylim=(-.94,.03),
+           ylabel='Score for a change to C',xlabel='Distance from interruption (bp)',
+           yticks=[-.8,-.6,-.4,-.2,0],yticklabels=['−0.8','−0.6','−0.4','−0.2','0'])
+    ax.tick_params(axis='x',top=False)
+    ax.text(2.95,-.51,'Fills the run',va='center',fontsize=8.1,fontweight='bold',color=BROWN)
+    ax.text(2.95,-.642,f"{center['median']:.3f}".replace('-','−'),va='center',color=BROWN)
+    ax.plot([.57,2.35],[center['median']]*2,color=BROWN,lw=.8)
+    ax.plot([-9.55,-8.1],[-.52]*2,color=NAVY,lw=1.46)
+    ax.text(-7.6,-.52,'Median',va='center',fontsize=7.65,color=INK)
+    ax.add_patch(Rectangle((-9.55,-.715),1.45,.094,fc=ICE,ec='none'))
+    ax.text(-7.6,-.668,'Middle 50%',va='center',fontsize=7.65,color=INK)
     save(fig,'dense')
 
 
@@ -481,7 +566,7 @@ def budgets():
     save(fig,'budgets')
 
 
-FIGURES=(motif,specificity,fitting,stability,runs,shortlists,dense,speed,sensitivity,thresholds,budgets,flanks)
+FIGURES=(workflow,specificity,motif,fitting,stability,runs,dense,speed,sensitivity,thresholds,budgets,flanks)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()

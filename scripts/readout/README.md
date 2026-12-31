@@ -64,7 +64,7 @@ python scripts/13_paper_figures.py
 python -m pytest -q tests/test_ctcf_ridge.py tests/test_ctcf_conditioned.py
 ```
 
-[graphics.py](graphics.py) and [ink.py](ink.py) draw twelve figures in Matplotlib with boxed axes, inward ticks and the same blue and amber palette. [tables.py](tables.py) and [context_tables.py](context_tables.py) build the main and supplementary tables. To build a subset, use `python scripts/13_paper_figures.py specificity runs tables`. All commands in this section work without the original study data or model checkpoints.
+[graphics.py](graphics.py) and [ink.py](ink.py) draw twelve figures in Matplotlib with boxed axes, inward ticks and the same blue and amber palette. [tables.py](tables.py) and [context_tables.py](context_tables.py) build the main and supplementary tables. To recreate the pipeline comparison and the two contrasts in motif prediction, use `python scripts/13_paper_figures.py workflow specificity`. The H11 consensus supplies the letters in the diagram. The number of paired inputs counts full DNA sequences, including the reference. Panel 2A uses the signed H11 extremes in `context_direction.csv`. Panels 2B and 2C plot `wr` for the small and large motif groups in `context_strata.csv`. Figure 7B reads the C rows of `context_gap_profile.csv` and omits positions with no eligible change. The shaded bands span empirical quartiles. All commands in this section work without the original study data or model checkpoints.
 
 ## Repeat the original experiments
 
